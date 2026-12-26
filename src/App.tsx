@@ -328,7 +328,7 @@ export function App() {
               />
             </label>
             {mode === "analyze" && !outcome && (
-              <button onClick={() => setHints(!hints)}>{hints ? "Turn off engine" : "Turn on engine"}</button>
+              <button onClick={() => setHints(!hints)}>{hints ? "Engine Off" : "Engine On"}</button>
             )}
           </div>
           <p className="hint tip">You can also paste or drop a screenshot or diagram here.</p>

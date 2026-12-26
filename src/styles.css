@@ -99,3 +99,5 @@ fieldset label { display: flex; gap: 6px; align-items: center; min-height: 30px;
 @media (prefers-reduced-motion: reduce) { .eval div { transition: none; } }
 /* iPhones zoom the page when a focused field has text smaller than 16px. */
 @media (pointer: coarse) { .tip { display: none; } textarea { font-size: 16px; } }
+/* Keeps Edit position, Read a picture and Engine On together on small phones. */
+@media (max-width: 400px) { .controls { gap: 6px; } .controls > * { padding-inline: 5px; min-width: 42px; } }
