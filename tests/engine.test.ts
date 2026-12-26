@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { Engine, formatScore, parseInfo, whiteShare, type Search } from "../src/engine";
+import { Engine, engineFile, formatScore, parseInfo, whiteShare, type Search } from "../src/engine";
 
 const setup = () => {
   const sent: string[] = [];
@@ -46,4 +46,9 @@ it("stays quiet after being cancelled", () => {
   engine.cancel();
   say("bestmove a1a2");
   expect(best).not.toHaveBeenCalled();
+});
+
+it("uses the plain JavaScript engine only where the normal one can't run", () => {
+  expect(engineFile()).toBe("stockfish-19-lite-single.js");
+  expect(engineFile({ validate: () => false })).toBe("stockfish-19-asm.js");
 });

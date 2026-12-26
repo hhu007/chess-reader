@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "phone": "vite build && vite preview --host --port 4173 --strictPort",
+    "phone": "node scripts/phone.mjs",
     "test": "vitest run"
   },
   "dependencies": {

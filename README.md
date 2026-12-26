@@ -5,9 +5,16 @@ analyze with Stockfish or play against it.
 
     npm install
     npm run dev      # then open http://localhost:5173
-    npm run phone    # open it on a phone on the same Wi-Fi: use the Network address it prints
+    npm run phone    # open it on a phone on the same Wi-Fi: use the https address it prints
     npm test
     npm run build    # static site in dist/
+
+`npm run phone` makes its own certificate, so Safari warns that the connection isn't private: tap
+Show Details, then visit this website. It uses https because Safari turns off its fast compiler on
+plain http pages, which makes reading a picture take over 20 seconds.
+
+The build targets Safari 15. Before iOS 16.4, Safari can't run the normal Stockfish, so those phones
+get a slower, weaker JavaScript build.
 
 ## Picture reader
 

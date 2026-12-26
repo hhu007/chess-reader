@@ -9,6 +9,24 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Old syntax on purpose: if a phone's browser is too old for the app, this still shows why instead of a blank page.
+      (function () {
+        function show(text) {
+          var root = document.getElementById("root");
+          if (root.childNodes.length) return;
+          var box = document.getElementById("load-error") || document.createElement("pre");
+          box.id = "load-error";
+          box.style.cssText = "padding:16px;white-space:pre-wrap;font:16px sans-serif";
+          box.textContent = "Chess Reader couldn't start.\n" + text + "\n" + navigator.userAgent;
+          document.body.appendChild(box);
+        }
+        window.addEventListener("error", function (e) {
+          show(e.message ? e.message + " (" + e.filename + ":" + e.lineno + ")" : "A file didn't load: " + (e.target.src || e.target.href));
+        }, true);
+        window.addEventListener("unhandledrejection", function (e) { show(String(e.reason)); });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -120,5 +120,12 @@ export class Engine {
   }
 }
 
+/** A tiny WebAssembly program with one SIMD instruction. Safari before 16.4 rejects it, and Stockfish's normal build with it. */
+const SIMD = [0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11];
+
+/** The plain JavaScript build is much slower, so it is only for browsers that can't run the normal one. */
+export const engineFile = (wasm: Pick<typeof WebAssembly, "validate"> | undefined = globalThis.WebAssembly) =>
+  wasm?.validate(new Uint8Array(SIMD)) ? "stockfish-19-lite-single.js" : "stockfish-19-asm.js";
+
 export const createEngine = (onError: (message: string) => void) =>
-  new Engine(new Worker(`${import.meta.env.BASE_URL}engine/stockfish-19-lite-single.js`), onError);
+  new Engine(new Worker(`${import.meta.env.BASE_URL}engine/${engineFile()}`), onError);

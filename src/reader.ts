@@ -96,18 +96,29 @@ function integral(g: Gray) {
       sums[(y + 1) * stride + x + 1] = sums[y * stride + x + 1] + row;
     }
   }
-  return (x0: number, y0: number, x1: number, y1: number) => {
+  const mean = (x0: number, y0: number, x1: number, y1: number) => {
     const a = Math.round(x0), b = Math.round(y0);
     const c = Math.max(a + 1, Math.round(x1)), d = Math.max(b + 1, Math.round(y1));
     return (sums[d * stride + c] - sums[b * stride + c] - sums[d * stride + a] + sums[b * stride + a]) / ((c - a) * (d - b));
   };
+  return { mean, sums, stride };
 }
+
+type Mean = ReturnType<typeof integral>["mean"];
 
 /**
  * How strongly the corners of 64 cells alternate light and dark, starting light at the top left
  * (true from either player's side). Corners are used because pieces rarely reach them.
  */
-function checkerScore(mean: ReturnType<typeof integral>, f: Frame, near: number, far: number): number {
+function checkerScore(mean: Mean, f: Frame, near: number, far: number): number {
+  const light: number[] = [], dark: number[] = [];
+  cellLevels(mean, f, near, far).forEach((v, q) => ((q + (q >> 3)) % 2 ? dark : light).push(v));
+  const a = middle(light), b = middle(dark);
+  return (a.mean - b.mean) / (a.sd + b.sd + 0.03);
+}
+
+/** Background brightness of each of the 64 cells. */
+function cellLevels(mean: Mean, f: Frame, near: number, far: number): number[] {
   const cw = f.w / 8, ch = f.h / 8;
   const cell = (r: number, c: number) => {
     const x = f.x + c * cw, y = f.y + r * ch;
@@ -120,18 +131,23 @@ function checkerScore(mean: ReturnType<typeof integral>, f: Frame, near: number,
     }
     return (sum - low - high) / 2; // the middle two, so one corner touched by a piece doesn't matter
   };
-  // A quick look at one corner of some cells rules out most wrong guesses.
-  const corner = (r: number, c: number) => {
-    const x = f.x + (c + near) * cw, y = f.y + (r + near) * ch;
-    return mean(x, y, x + (far - near) * cw, y + (far - near) * ch);
-  };
-  let quick = 0;
-  for (let r = 0; r < 8; r += 2) for (let c = 0; c < 8; c += 2) quick += corner(r, c) - corner(r, c + 1);
-  if (quick / 16 < 0.02) return 0;
-  const light: number[] = [], dark: number[] = [];
-  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) ((r + c) % 2 ? dark : light).push(cell(r, c));
-  const a = middle(light), b = middle(dark);
-  return (a.mean - b.mean) / (a.sd + b.sd + 0.03);
+  return Array.from({ length: 64 }, (_, q) => cell(q >> 3, q % 8));
+}
+
+/**
+ * How many of the 8 rows and 8 columns alternate as strongly as the board does overall, 0 to 16.
+ * A frame that slid off the board by two rows scores well elsewhere but has blank rows here.
+ */
+function patternedLines(mean: Mean, f: Frame): number {
+  const v = cellLevels(mean, f, 0.05, 0.24).map((x, q) => ((q + (q >> 3)) % 2 ? -x : x));
+  const middleOf = (a: number[]) => a.sort((x, y) => x - y).slice(1, 3).reduce((x, y) => x + y) / 2;
+  const contrast = (cells: number[]) => middleOf(cells.filter((x) => x >= 0)) + middleOf(cells.filter((x) => x < 0));
+  const lines = Array.from({ length: 8 }, (_, i) => [
+    contrast(v.filter((_x, q) => q >> 3 === i)),
+    contrast(v.filter((_x, q) => q % 8 === i)),
+  ]).flat();
+  const usual = [...lines].sort((a, b) => a - b)[8];
+  return lines.reduce((sum, c) => sum + Math.min(1, Math.max(0, c / Math.max(usual, 0.02))), 0);
 }
 
 /** Average and spread without the extremes, which are mostly large pieces and highlighted squares. */
@@ -141,32 +157,115 @@ function middle(values: number[]) {
   return { mean, sd: Math.sqrt(kept.reduce((a, b) => a + (b - mean) ** 2, 0) / kept.length) };
 }
 
+/** How good the quick look must be, compared with the best so far, to earn a full check. Low on purpose: pale boards look poor at first. */
+const QUICK = 0.1;
+
 export function findBoard(picture: Gray): Frame | null {
   const small = shrink(picture, 240);
   const g = small.gray;
-  const mean = integral(g);
+  const { mean, sums, stride } = integral(g);
   const most = Math.min(g.width, g.height);
   let best: { score: number; f: Frame } = { score: 0, f: { x: 0, y: 0, w: 0, h: 0 } };
+  // This loop tries every place and size, so it avoids function calls and new objects:
+  // iPhone Safari can run pages without its fast compiler, where those cost seconds.
+  let strongest = 0;
+  const from = new Int32Array(8), to = new Int32Array(8), from2 = new Int32Array(8), to2 = new Int32Array(8);
+  const lights = new Float64Array(32), darks = new Float64Array(32);
   for (let s = most; s >= Math.max(40, most * 0.3); s -= 2) {
-    const step = Math.max(1, Math.floor(s / 8 / 7));
+    const cell = s / 8;
+    const step = Math.max(1, Math.floor(cell / 7));
+    for (let i = 0; i < 8; i++) {
+      from[i] = Math.round((i + 0.05) * cell);
+      to[i] = Math.max(from[i] + 1, Math.round((i + 0.24) * cell));
+      from2[i] = Math.round((i + 0.76) * cell);
+      to2[i] = Math.max(from2[i] + 1, Math.round((i + 0.95) * cell));
+    }
     for (let y = 0; y <= g.height - s; y += step)
       for (let x = 0; x <= g.width - s; x += step) {
-        const f = { x, y, w: s, h: s };
-        const score = checkerScore(mean, f, 0.05, 0.24);
-        if (score > best.score) best = { score, f };
+        // A quick look at one corner of 32 cells rules out most wrong guesses.
+        let light = 0, dark = 0, light2 = 0, dark2 = 0;
+        for (let r = 0; r < 8; r += 2) {
+          const above = (y + from[r]) * stride + x, below = (y + to[r]) * stride + x;
+          const tall = to[r] - from[r];
+          for (let c = 0; c < 8; c++) {
+            const a = from[c], b = to[c];
+            const v = (sums[below + b] - sums[above + b] - sums[below + a] + sums[above + a]) / ((b - a) * tall);
+            if (c & 1) {
+              dark += v;
+              dark2 += v * v;
+            } else {
+              light += v;
+              light2 += v * v;
+            }
+          }
+        }
+        const contrast = (light - dark) / 16;
+        if (contrast < 0.02) continue;
+        // Compare contrast with unevenness, so a pale but regular board still counts.
+        const uneven = Math.sqrt(Math.max(0, light2 / 16 - (light / 16) ** 2)) + Math.sqrt(Math.max(0, dark2 / 16 - (dark / 16) ** 2));
+        const quick = contrast / (uneven + 0.03);
+        if (quick < strongest * QUICK) continue;
+        if (quick > strongest) strongest = quick;
+        // The same measure as checkerScore, written out for speed.
+        let nl = 0, nd = 0;
+        for (let r = 0; r < 8; r++) {
+          const row1 = (y + from[r]) * stride + x, row2 = (y + to[r]) * stride + x;
+          const row3 = (y + from2[r]) * stride + x, row4 = (y + to2[r]) * stride + x;
+          const tall = to[r] - from[r], tall2 = to2[r] - from2[r];
+          for (let c = 0; c < 8; c++) {
+            const a = from[c], b = to[c], d = from2[c], e = to2[c];
+            const p = (sums[row2 + b] - sums[row1 + b] - sums[row2 + a] + sums[row1 + a]) / ((b - a) * tall);
+            const q = (sums[row2 + e] - sums[row1 + e] - sums[row2 + d] + sums[row1 + d]) / ((e - d) * tall);
+            const t = (sums[row4 + b] - sums[row3 + b] - sums[row4 + a] + sums[row3 + a]) / ((b - a) * tall2);
+            const u = (sums[row4 + e] - sums[row3 + e] - sums[row4 + d] + sums[row3 + d]) / ((e - d) * tall2);
+            const low1 = p < q ? p : q, high1 = p < q ? q : p, low2 = t < u ? t : u, high2 = t < u ? u : t;
+            // The middle two of four: the larger of the lows plus the smaller of the highs.
+            const v = ((low1 > low2 ? low1 : low2) + (high1 < high2 ? high1 : high2)) / 2;
+            if ((r + c) & 1) darks[nd++] = v;
+            else lights[nl++] = v;
+          }
+        }
+        lights.sort();
+        darks.sort();
+        let sl = 0, sd = 0, sl2 = 0, sd2 = 0;
+        for (let i = 4; i < 28; i++) {
+          sl += lights[i]; sl2 += lights[i] * lights[i];
+          sd += darks[i]; sd2 += darks[i] * darks[i];
+        }
+        const score = (sl - sd) / 24 /
+          (Math.sqrt(Math.max(0, sl2 / 24 - (sl / 24) ** 2)) + Math.sqrt(Math.max(0, sd2 / 24 - (sd / 24) ** 2)) + 0.03);
+        if (score > best.score) best = { score, f: { x, y, w: s, h: s } };
       }
   }
   if (best.score < 0.9) return null;
 
+  // Try sliding by whole squares, in case part of the board was left out.
+  const { f: start } = best;
+  const fit = (f: Frame) => patternedLines(mean, f) * checkerScore(mean, f, 0.05, 0.24);
+  let bestFit = fit(start) * 1.03; // move only for a clear gain
+  for (let dy = -4; dy <= 4; dy++)
+    for (let dx = -4; dx <= 4; dx++) {
+      const f = { ...start, x: start.x + (dx * start.w) / 8, y: start.y + (dy * start.h) / 8 };
+      const slack = 1.5; // the rough search can be a pixel off
+      if ((dx + dy) % 2 || f.x < -slack || f.y < -slack || f.x + f.w > g.width + slack || f.y + f.h > g.height + slack) continue;
+      f.x = Math.min(Math.max(0, f.x), g.width - f.w);
+      f.y = Math.min(Math.max(0, f.y), g.height - f.h);
+      const next = fit(f);
+      if (next > bestFit) {
+        bestFit = next;
+        best.f = f;
+      }
+    }
+
   // Nudge each edge on a sharper copy until the pattern lines up best.
   const sharp = shrink(picture, 1000);
   const ratio = sharp.scale / small.scale;
-  const fine = integral(sharp.gray);
+  const fine = integral(sharp.gray).mean;
   const { width, height } = sharp.gray;
   let [l, t, r, b] = [best.f.x, best.f.y, best.f.x + best.f.w, best.f.y + best.f.h].map((v) => v * ratio);
   const score = () => checkerScore(fine, { x: l, y: t, w: r - l, h: b - t }, 0.01, 0.2);
   let top = score();
-  for (let step = Math.max(2, ratio * 2); step >= 0.5; step /= 2)
+  for (let step = Math.max(2, (r - l) / 8 / 5); step >= 0.5; step /= 2)
     for (let round = 0, moved = true; moved && round < 12; round++) {
       moved = false;
       for (const [dl, dt, dr, db] of [[1, 0, 1, 0], [0, 1, 0, 1], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])
