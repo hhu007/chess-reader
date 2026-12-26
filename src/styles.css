@@ -39,12 +39,12 @@ a { color: var(--accent); }
 .controls { margin-top: 12px; }
 .row + .row { margin-top: 8px; }
 
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 18px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 10px; min-width: 0; }
 .panel > * { min-width: 0; }
 .hint { font-size: .875rem; color: var(--muted); }
 .problem { color: var(--bad); }
 .problem:empty, .hint:empty { display: none; }
-.status { font-size: 1.15rem; font-weight: 600; }
+.status { font-size: .95rem; font-weight: 600; }
 .notice { font-size: .925rem; }
 
 button, .button, select, input:not([type]), textarea { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 11px; min-height: 38px; }
@@ -59,7 +59,8 @@ button[aria-pressed="true"], .primary { background: var(--accent); border-color:
 textarea { width: 100%; resize: vertical; margin-bottom: 8px; font-family: ui-monospace, monospace; font-size: .85rem; }
 form { margin-top: 10px; }
 form input { flex: 1; min-width: 0; }
-.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tabs button { font-size: .875rem; padding: 4px 8px; min-height: 34px; }
 
 .depth { font-weight: 400; font-size: .85rem; color: var(--muted); }
 .lines { list-style: none; padding: 0; min-height: 176px; margin-bottom: 8px; }
