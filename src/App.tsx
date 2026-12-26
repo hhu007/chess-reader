@@ -59,7 +59,6 @@ export function App() {
   // Off until asked for, and again for each new position, so people can think first.
   const [hints, setHints] = useState(false);
   const [picture, setPicture] = useState<Blob | null>(null);
-  const [typed, setTyped] = useState("");
 
   const chess = useMemo(() => replay(game, ply), [game, ply]);
   const fen = chess.fen();
@@ -431,31 +430,12 @@ export function App() {
             </section>
           )}
 
-          <section aria-label="Moves">
-            <h2>Moves</h2>
-            <MoveList game={game} ply={ply} goTo={goTo} />
-            {canMove && (
-              <form
-                className="row"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!typed.trim()) return;
-                  if (play(typed.trim())) setTyped("");
-                  else setNotice({ text: `${typed.trim()} isn't a legal move here.` });
-                }}
-              >
-                <input
-                  aria-label="Type a move"
-                  placeholder="Type a move, like Nf3"
-                  value={typed}
-                  autoCapitalize="off"
-                  autoComplete="off"
-                  onChange={(e) => setTyped(e.target.value)}
-                />
-                <button>Play</button>
-              </form>
-            )}
-          </section>
+          {game.moves.length > 0 && (
+            <section aria-label="Moves">
+              <h2>Moves</h2>
+              <MoveList game={game} ply={ply} goTo={goTo} />
+            </section>
+          )}
 
           <Files game={game} fen={fen} open={open} startNew={() => open(newGame(), "New game ready.")} />
         </aside>
@@ -489,7 +469,6 @@ function Shell(props: { pieceSet: PieceSet; setPieceSet: (s: PieceSet) => void; 
 function MoveList({ game, ply, goTo }: { game: Game; ply: number; goTo: (n: number) => void }) {
   const [, turn, , , , full] = game.startFen.split(" ");
   const offset = turn === "b" ? 1 : 0;
-  if (!game.moves.length) return <p className="hint">No moves yet. Drag a piece, or click it and then a square.</p>;
   return (
     <div className="moves">
       {game.moves.map((san, i) => {
