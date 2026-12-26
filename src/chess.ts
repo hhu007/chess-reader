@@ -1,0 +1,219 @@
+import { Chess, DEFAULT_POSITION, validateFen, type Color, type Square } from "chess.js";
+
+export { DEFAULT_POSITION };
+
+/** Square name to piece code, e.g. { e1: "wK" }. May be an illegal position while editing. */
+export type Placement = Record<string, string>;
+
+/** One line of moves from a starting position. */
+export interface Game {
+  startFen: string;
+  moves: string[];
+  headers: Record<string, string>;
+}
+
+export const newGame = (startFen = DEFAULT_POSITION): Game => ({ startFen, moves: [], headers: {} });
+
+const FILES = "abcdefgh";
+const FEN_LIKE = /^[1-8pnbrqkPNBRQK]+(\/[1-8pnbrqkPNBRQK]+){7}(\s|$)/;
+
+export function fenToPlacement(fen: string): Placement {
+  const placement: Placement = {};
+  fen.split(" ")[0].split("/").forEach((row, r) => {
+    let file = 0;
+    for (const ch of row) {
+      if (/\d/.test(ch)) file += Number(ch);
+      else placement[FILES[file++] + (8 - r)] = (ch === ch.toUpperCase() ? "w" : "b") + ch.toUpperCase();
+    }
+  });
+  return placement;
+}
+
+/** Castling rights that the king and rook squares still allow. */
+export function possibleCastling(p: Placement): string {
+  let rights = "";
+  if (p.e1 === "wK" && p.h1 === "wR") rights += "K";
+  if (p.e1 === "wK" && p.a1 === "wR") rights += "Q";
+  if (p.e8 === "bK" && p.h8 === "bR") rights += "k";
+  if (p.e8 === "bK" && p.a8 === "bR") rights += "q";
+  return rights;
+}
+
+export function placementToFen(p: Placement, turn: Color, castling: string): string {
+  const rows: string[] = [];
+  for (let rank = 8; rank >= 1; rank--) {
+    let row = "";
+    let empty = 0;
+    for (const file of FILES) {
+      const piece = p[file + rank];
+      if (!piece) {
+        empty++;
+        continue;
+      }
+      if (empty) row += empty;
+      empty = 0;
+      row += piece[0] === "w" ? piece[1] : piece[1].toLowerCase();
+    }
+    rows.push(row + (empty || ""));
+  }
+  const allowed = possibleCastling(p);
+  const rights = [..."KQkq"].filter((c) => castling.includes(c) && allowed.includes(c)).join("") || "-";
+  return `${rows.join("/")} ${turn} ${rights} - 0 1`;
+}
+
+/** Explains why a position can't be played, or returns null if it can. */
+export function positionProblem(fen: string): string | null {
+  const pieces = Object.values(fenToPlacement(fen));
+  const count = (code: string) => pieces.filter((p) => p.startsWith(code)).length;
+  for (const [color, name] of [["w", "White"], ["b", "Black"]]) {
+    const kings = count(`${color}K`);
+    if (kings !== 1) return kings ? `${name} has ${kings} kings. Leave only one.` : `${name} needs a king.`;
+    if (count(`${color}P`) > 8) return `${name} has more than 8 pawns.`;
+    if (count(color) > 16) return `${name} has more than 16 pieces.`;
+  }
+  const rows = fen.split(" ")[0].split("/");
+  if (/p/i.test(rows[0] + rows[7])) return "Pawns can't be on the first or last rank.";
+  const valid = validateFen(fen);
+  if (!valid.ok) return valid.error ?? "This position isn't valid.";
+  const chess = new Chess(fen);
+  const waiting: Color = chess.turn() === "w" ? "b" : "w";
+  const [king] = chess.findPiece({ type: "k", color: waiting });
+  if (chess.isAttacked(king, chess.turn())) {
+    const [side, mover] = waiting === "w" ? ["White", "Black"] : ["Black", "White"];
+    return `${side}'s king is in check, so it can't be ${mover}'s turn.`;
+  }
+  return null;
+}
+
+/** Board position after the first `ply` moves. */
+export function replay(game: Game, ply = game.moves.length): Chess {
+  const chess = new Chess(game.startFen);
+  for (const san of game.moves.slice(0, ply)) chess.move(san);
+  return chess;
+}
+
+export function resultOf(chess: Chess): string {
+  if (chess.isCheckmate()) return chess.turn() === "w" ? "0-1" : "1-0";
+  return chess.isGameOver() ? "1/2-1/2" : "*";
+}
+
+export function outcomeText(chess: Chess): string | null {
+  if (chess.isCheckmate()) return `Checkmate. ${chess.turn() === "w" ? "Black" : "White"} wins.`;
+  if (chess.isStalemate()) return "Draw by stalemate.";
+  if (chess.isInsufficientMaterial()) return "Draw: not enough pieces to checkmate.";
+  if (chess.isThreefoldRepetition()) return "Draw by threefold repetition.";
+  if (chess.isDraw()) return "Draw by the fifty-move rule.";
+  return null;
+}
+
+/**
+ * Plays a move at `ply`. Repeating the move already there keeps the later moves;
+ * a different one replaces them. Returns null when the move is illegal.
+ */
+export function playMove(
+  game: Game,
+  ply: number,
+  move: string | { from: string; to: string; promotion?: string },
+): { game: Game; ply: number; replaced: boolean } | null {
+  const chess = replay(game, ply);
+  let san: string;
+  try {
+    san = chess.move(move).san;
+  } catch {
+    return null;
+  }
+  if (game.moves[ply] === san) return { game, ply: ply + 1, replaced: false };
+  // An imported result no longer describes the game once its moves change.
+  const { Result: _result, ...headers } = game.headers;
+  return {
+    game: { ...game, headers, moves: [...game.moves.slice(0, ply), san] },
+    ply: ply + 1,
+    replaced: ply < game.moves.length,
+  };
+}
+
+export function toPgn(game: Game): string {
+  const chess = replay(game);
+  for (const [key, value] of Object.entries(game.headers)) chess.setHeader(key, value);
+  const result = resultOf(chess);
+  chess.setHeader("Result", result !== "*" ? result : (game.headers.Result ?? "*"));
+  return chess.pgn();
+}
+
+/** Reads a FEN or a PGN. Throws an Error with a readable message. */
+export function parseGame(input: string): { game: Game; note?: string } {
+  const text = input.replace(/^\uFEFF/, "").trim();
+  if (!text) throw new Error("Paste a FEN or PGN first.");
+  if (FEN_LIKE.test(text)) {
+    const given = text.split(/\s+/).slice(0, 6);
+    const fields = [...given, ...["", "w", "-", "-", "0", "1"].slice(given.length)];
+    // Rebuild the castling field so that impossible rights don't reject the whole position.
+    const allowed = possibleCastling(fenToPlacement(fields[0]));
+    fields[2] = [...fields[2]].filter((c) => allowed.includes(c)).join("") || "-";
+    const fen = fields.join(" ");
+    const problem = positionProblem(fen);
+    if (problem) throw new Error(problem);
+    return {
+      game: newGame(new Chess(fen).fen()),
+      note: given.length === 1 ? "The FEN didn't say whose turn it is, so White is to move." : undefined,
+    };
+  }
+  // A file can hold many games; each starts with its own Event tag.
+  const games = text.split(/\n(?=\[Event\s)/);
+  const chess = new Chess();
+  try {
+    chess.loadPgn(games[0]);
+  } catch (e) {
+    throw new Error(`Couldn't read this as a FEN or PGN. ${e instanceof Error ? e.message : ""}`.trim());
+  }
+  const headers: Record<string, string> = {};
+  for (const [key, value] of Object.entries(chess.getHeaders())) if (value) headers[key] = value;
+  const { FEN, SetUp: _setup, ...rest } = headers;
+  const moves = chess.history();
+  if (!moves.length && !FEN) throw new Error("Couldn't find any moves or a position in this text.");
+  if (FEN) {
+    const problem = positionProblem(FEN);
+    if (problem) throw new Error(problem);
+  }
+  return {
+    game: { startFen: FEN ?? DEFAULT_POSITION, moves, headers: rest },
+    note: games.length > 1 ? `This file has ${games.length} games. Opened the first one.` : undefined,
+  };
+}
+
+/** Turns engine moves such as "b1c1" into "Qc1". */
+export function pvToSan(fen: string, pv: string[], max = 10): string[] {
+  const chess = new Chess(fen);
+  const out: string[] = [];
+  for (const uci of pv.slice(0, max)) {
+    try {
+      out.push(chess.move(uci).san);
+    } catch {
+      break;
+    }
+  }
+  return out;
+}
+
+/** "1. Qc1 Qxc1 2. Rxc1" style text, starting from the given position. */
+export function numberMoves(fen: string, sans: string[]): string {
+  const [, turn, , , , full] = fen.split(" ");
+  let number = Number(full) || 1;
+  let white = turn === "w";
+  return sans
+    .map((san, i) => {
+      const prefix = white ? `${number}. ` : i === 0 ? `${number}... ` : "";
+      if (!white) number++;
+      white = !white;
+      return prefix + san;
+    })
+    .join(" ");
+}
+
+export function legalTargets(chess: Chess, from: string): string[] {
+  return chess.moves({ square: from as Square, verbose: true }).map((m) => m.to);
+}
+
+export function isPromotion(chess: Chess, from: string, to: string): boolean {
+  return chess.moves({ square: from as Square, verbose: true }).some((m) => m.to === to && !!m.promotion);
+}

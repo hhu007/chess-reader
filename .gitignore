@@ -1,0 +1,8 @@
+node_modules
+dist
+public/engine
+.DS_Store
+training/.venv
+training/data
+__pycache__
+samples
