@@ -62,6 +62,7 @@ textarea { width: 100%; resize: vertical; margin-bottom: 8px; font-family: ui-mo
 .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .tabs button { font-size: .875rem; padding: 4px 8px; min-height: 34px; }
 
+.by { font-weight: 400; font-size: .85rem; color: var(--muted); white-space: nowrap; }
 .depth { font-weight: 400; font-size: .85rem; color: var(--muted); }
 .lines { list-style: none; padding: 0; min-height: 176px; margin-bottom: 8px; }
 .lines li + li { margin-top: 6px; }

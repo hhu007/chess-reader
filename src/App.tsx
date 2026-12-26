@@ -476,7 +476,7 @@ function Shell(props: { pieceSet: PieceSet; setPieceSet: (s: PieceSet) => void; 
   return (
     <div className="app">
       <header>
-        <h1>Chess Reader</h1>
+        <h1>Chess Reader <span className="by">by H.H</span></h1>
         <label>
           Pieces
           <select value={props.pieceSet} onChange={(e) => props.setPieceSet(e.target.value as PieceSet)}>
