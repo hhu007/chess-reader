@@ -390,7 +390,6 @@ export function App() {
                   );
                 })}
               </ol>
-              <p className="hint">Scores are in pawns. Plus is better for White, minus for Black.</p>
             </section>
           )}
 
