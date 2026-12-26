@@ -56,6 +56,8 @@ export function App() {
   const [engine, setEngine] = useState<Engine | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<{ fen: string; lines: Line[] }>({ fen: "", lines: [] });
+  // Off until asked for, and again for each new position, so people can think first.
+  const [hints, setHints] = useState(false);
   const [picture, setPicture] = useState<Blob | null>(null);
   const [typed, setTyped] = useState("");
 
@@ -110,12 +112,13 @@ export function App() {
     setSelected(null);
     setPromotion(null);
     if (mode === "play") setFlipped(false);
+    setHints(false);
     setMode("analyze");
   };
 
   // One engine serves both modes: it either analyzes or picks the reply.
   useEffect(() => {
-    if (!engine || picture || mode === "edit" || outcome || (mode === "play" && !engineToMove)) return;
+    if (!engine || picture || mode === "edit" || outcome || (mode === "play" ? !engineToMove : !hints)) return;
     const base = {
       startFen: game.startFen,
       uciMoves: replay(game, ply).history({ verbose: true }).map((m) => m.lan),
@@ -137,7 +140,7 @@ export function App() {
       });
     }
     return () => engine.cancel();
-  }, [engine, mode, engineToMove, outcome, game, ply, chess, fen, level, play, picture]);
+  }, [engine, mode, engineToMove, outcome, game, ply, chess, fen, level, play, picture, hints]);
 
   // A picture can be pasted or dropped anywhere in the app.
   useEffect(() => {
@@ -184,7 +187,7 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const lines = mode === "analyze" && analysis.fen === fen ? analysis.lines.filter(Boolean) : [];
+  const lines = mode === "analyze" && hints && analysis.fen === fen ? analysis.lines.filter(Boolean) : [];
   const best = lines[0];
   const targets = selected ? legalTargets(chess, selected) : [];
   const canMove = !outcome && !engineToMove;
@@ -250,7 +253,7 @@ export function App() {
       <main className="layout">
         <section className="board-area" aria-label="Chessboard">
           <div className="board-row">
-            {mode === "analyze" && (
+            {mode === "analyze" && hints && (
               <div
                 className={`eval ${flipped ? "flipped" : ""}`}
                 role="img"
@@ -335,6 +338,7 @@ export function App() {
               aria-pressed={mode === "play"}
               onClick={() => {
                 if (mode === "play") return;
+                setHints(false);
                 setHuman(chess.turn());
                 setFlipped(chess.turn() === "b");
                 setMode("play");
@@ -364,6 +368,11 @@ export function App() {
           )}
 
           {mode === "analyze" && !outcome && (
+            <button className="hints" aria-expanded={hints} onClick={() => setHints(!hints)}>
+              {hints ? "Hide best moves" : "Show best moves"}
+            </button>
+          )}
+          {mode === "analyze" && !outcome && hints && (
             <section aria-label="Engine analysis">
               <h2>
                 Best moves <span className="depth">{best ? `depth ${best.depth}` : engineError ? "" : "loading…"}</span>

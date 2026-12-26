@@ -3,7 +3,7 @@
 Use it at https://hhu007.github.io/chess-reader/ (published from `main` on every push).
 
 A chess board that runs in the browser: read a position from a screenshot or diagram, move pieces, set up positions, open and save FEN/PGN,
-analyze with Stockfish or play against it.
+analyze with Stockfish or play against it. Best moves stay hidden until you ask for them.
 
     npm install
     npm run dev      # then open http://localhost:5173
