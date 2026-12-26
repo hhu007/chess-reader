@@ -1,3 +1,4 @@
+import type { Color } from "chess.js";
 import { useEffect, useRef, useState } from "react";
 import { findGames, type PgnEntry } from "./chess";
 
@@ -8,6 +9,10 @@ const SHOWN = 200;
 export function GameBrowser(props: {
   entries: PgnEntry[];
   index: number;
+  /** Whose move it is, or how the game ended. */
+  status: string;
+  /** The side to move, if the game isn't over. */
+  turn: Color | null;
   onStep: (direction: 1 | -1) => void;
   onPick: (index: number) => void;
 }) {
@@ -24,6 +29,10 @@ export function GameBrowser(props: {
         </button>
         <button onClick={() => props.onStep(1)} disabled={index === entries.length - 1} aria-label="Next game">Next ›</button>
       </div>
+      <p className="games-turn" role="status">
+        {props.turn && <span className={`side ${props.turn}`} aria-hidden="true" />}
+        {props.status}
+      </p>
       <p className="games-title"><strong>{title}</strong> {detail}</p>
       {open && (
         <GameList

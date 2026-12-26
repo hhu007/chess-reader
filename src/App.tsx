@@ -396,6 +396,8 @@ export function App() {
             <GameBrowser
               entries={file.entries}
               index={file.index}
+              status={status}
+              turn={outcome ? null : chess.turn()}
               onStep={(d) => browse(file.index + d, d)}
               onPick={(i) => browse(i, 0)}
             />
@@ -457,7 +459,7 @@ export function App() {
             </button>
           </div>
 
-          <p className="status" role="status">{status}</p>
+          {!file && <p className="status" role="status">{status}</p>}
           {engineError && <p className="problem">{engineError}</p>}
           {notice && (
             <p className="notice">

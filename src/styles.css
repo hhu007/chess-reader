@@ -26,7 +26,7 @@ a { color: var(--accent); }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 24px; align-items: start; }
 /* Keep the whole board and its controls on screen. */
 .board-area { width: 100%; max-width: calc(100vh - 175px); min-width: 280px; justify-self: center; }
-.board-area:has(.games) { max-width: calc(100vh - 260px); }
+.board-area:has(.games) { max-width: calc(100vh - 290px); }
 .board-row { display: flex; gap: 10px; }
 .board { position: relative; flex: 1; min-width: 0; }
 .wooden { display: grid; grid-template-columns: 22px minmax(0, 1fr) 12px; grid-template-rows: 12px auto 22px; background-color: #5c2b28; background-size: 512px; border-radius: 4px; color: #e6d3a8; font-size: .78rem; font-weight: 600; }
@@ -41,7 +41,11 @@ a { color: var(--accent); }
 .controls + .controls { margin-top: 8px; }
 .games { margin-top: 10px; }
 .games-bar { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; }
-.games-title { margin-top: 6px; font-size: .875rem; color: var(--muted); overflow-wrap: anywhere; }
+.games-turn { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 1.1rem; font-weight: 700; }
+.side { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid #8a7a66; }
+.side.w { background: #fff; }
+.side.b { background: #000; }
+.games-title { margin-top: 2px; font-size: .875rem; color: var(--muted); overflow-wrap: anywhere; }
 .games-title strong { color: var(--ink); }
 .games-list { margin-top: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
 .games-list input { width: 100%; }
