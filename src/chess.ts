@@ -140,7 +140,73 @@ export function toPgn(game: Game): string {
   return chess.pgn();
 }
 
-/** Reads a FEN or a PGN. Throws an Error with a readable message. */
+/** One game of a PGN file, not read in full until it's opened. */
+export interface PgnEntry {
+  text: string;
+  /** The players, or the event when the players aren't named. */
+  title: string;
+  /** Result, event and year, as far as they're known. */
+  detail: string;
+}
+
+/** Splits a PGN file into its games. A game starts at the first tag after the previous game's moves. */
+export function splitPgn(input: string): PgnEntry[] {
+  const games: string[][] = [[]];
+  let movesSeen = false;
+  let eventSeen = false;
+  let inComment = false;
+  for (const line of input.replace(/^\uFEFF/, "").split(/\r\n|\n|\r/)) {
+    const tag = inComment ? null : /^\s*\[(\w+)\s+"/.exec(line)?.[1];
+    if (tag) {
+      if (movesSeen || (tag === "Event" && eventSeen)) {
+        games.push([]);
+        movesSeen = eventSeen = false;
+      }
+      if (tag === "Event") eventSeen = true;
+    } else {
+      if (line.trim()) movesSeen = true;
+      const opened = line.lastIndexOf("{"), closed = line.lastIndexOf("}");
+      if (opened !== closed) inComment = opened > closed;
+    }
+    games[games.length - 1].push(line);
+  }
+  return games.map((lines, i) => {
+    const text = lines.join("\n").trim();
+    const tag = (name: string) => {
+      const value = new RegExp(`^\\s*\\[${name}\\s+"((?:\\\\.|[^"\\\\])*)"`, "m").exec(text)?.[1].replace(/\\(.)/g, "$1").trim();
+      return value && !/^[?.\-*\s]+$/.test(value) ? value : "";
+    };
+    const players = [tag("White"), tag("Black")];
+    const event = tag("Event");
+    const title = players.some(Boolean) ? players.map((p) => p || "?").join(" – ") : event || `Game ${i + 1}`;
+    const year = /^\d{4}/.exec(tag("Date"))?.[0] ?? "";
+    const detail = [tag("Result"), title === event ? "" : event, year].filter(Boolean).join(" · ");
+    return { text, title, detail };
+  });
+}
+
+/** Leaves only the tags and main moves of a game, dropping what the PGN reader may stumble over. */
+function plainPgn(text: string): string {
+  const tags: string[] = [];
+  const rest: string[] = [];
+  for (const line of text.split("\n")) {
+    if (!rest.length && /^\s*\[\w+\s+"/.test(line)) tags.push(line.replace(/\\"/g, "'"));
+    else if (line.trim() && !line.startsWith("%")) rest.push(line);
+  }
+  let depth = 0;
+  const moves = rest
+    .join("\n")
+    .replace(/\{[^}]*\}|;[^\n]*/g, " ")
+    .replace(/[()]|[^()]+/g, (part) => {
+      if (part === "(") depth++;
+      else if (part === ")") depth = Math.max(0, depth - 1);
+      else if (!depth) return part;
+      return " ";
+    });
+  return `${tags.join("\n")}\n\n${moves.trim()}`;
+}
+
+/** Reads a FEN or a PGN; of several games, the first. Throws an Error with a readable message. */
 export function parseGame(input: string): { game: Game; note?: string } {
   const text = input.replace(/^\uFEFF/, "").trim();
   if (!text) throw new Error("Paste a FEN or PGN first.");
@@ -158,13 +224,17 @@ export function parseGame(input: string): { game: Game; note?: string } {
       note: given.length === 1 ? "The FEN didn't say whose turn it is, so White is to move." : undefined,
     };
   }
-  // A file can hold many games; each starts with its own Event tag.
-  const games = text.split(/\n(?=\[Event\s)/);
-  const chess = new Chess();
+  const first = splitPgn(text)[0].text;
+  let chess = new Chess();
   try {
-    chess.loadPgn(games[0]);
+    chess.loadPgn(first);
   } catch (e) {
-    throw new Error(`Couldn't read this as a FEN or PGN. ${e instanceof Error ? e.message : ""}`.trim());
+    chess = new Chess();
+    try {
+      chess.loadPgn(plainPgn(first));
+    } catch {
+      throw new Error(`Couldn't read this as a FEN or PGN. ${e instanceof Error ? e.message : ""}`.trim());
+    }
   }
   const headers: Record<string, string> = {};
   for (const [key, value] of Object.entries(chess.getHeaders())) if (value) headers[key] = value;
@@ -175,10 +245,7 @@ export function parseGame(input: string): { game: Game; note?: string } {
     const problem = positionProblem(FEN);
     if (problem) throw new Error(problem);
   }
-  return {
-    game: { startFen: FEN ?? DEFAULT_POSITION, moves, headers: rest },
-    note: games.length > 1 ? `This file has ${games.length} games. Opened the first one.` : undefined,
-  };
+  return { game: { startFen: FEN ?? DEFAULT_POSITION, moves, headers: rest } };
 }
 
 /** Turns engine moves such as "b1c1" into "Qc1". */

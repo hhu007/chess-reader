@@ -26,6 +26,7 @@ a { color: var(--accent); }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 24px; align-items: start; }
 /* Keep the whole board and its controls on screen. */
 .board-area { width: 100%; max-width: calc(100vh - 175px); min-width: 280px; justify-self: center; }
+.board-area:has(.games) { max-width: calc(100vh - 260px); }
 .board-row { display: flex; gap: 10px; }
 .board { position: relative; flex: 1; min-width: 0; }
 .wooden { display: grid; grid-template-columns: 22px minmax(0, 1fr) 12px; grid-template-rows: 12px auto 22px; background-color: #5c2b28; background-size: 512px; border-radius: 4px; color: #e6d3a8; font-size: .78rem; font-weight: 600; }
@@ -38,6 +39,15 @@ a { color: var(--accent); }
 .controls, .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .controls { margin-top: 12px; }
 .controls + .controls { margin-top: 8px; }
+.games { margin-top: 10px; }
+.games-bar { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; }
+.games-title { margin-top: 6px; font-size: .875rem; color: var(--muted); overflow-wrap: anywhere; }
+.games-title strong { color: var(--ink); }
+.games-list { margin-top: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.games-list input { width: 100%; }
+.games-list ol { list-style: none; margin: 6px 0 0; padding: 0; max-height: 300px; overflow: auto; }
+.games-list li button { width: 100%; text-align: left; border-color: transparent; font-size: .875rem; display: grid; grid-template-columns: auto 1fr; gap: 8px; overflow-wrap: anywhere; }
+.games-list [aria-current] { background: var(--accent); color: var(--on-accent); }
 .step { flex: 0 1 46px; padding-inline: 4px; }
 .row + .row { margin-top: 8px; }
 
@@ -96,10 +106,10 @@ fieldset label { display: flex; gap: 6px; align-items: center; min-height: 30px;
 
 @media (max-width: 860px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .board-area { max-width: 620px; }
+  .board-area, .board-area:has(.games) { max-width: 620px; }
 }
 @media (prefers-reduced-motion: reduce) { .eval div { transition: none; } }
 /* iPhones zoom the page when a focused field has text smaller than 16px. */
-@media (pointer: coarse) { .tip { display: none; } textarea { font-size: 16px; } }
+@media (pointer: coarse) { .tip { display: none; } textarea, .games-list input { font-size: 16px; } }
 /* Keeps each row of buttons on one line on phones. */
 @media (max-width: 430px) { .controls { gap: 6px; flex-wrap: nowrap; } .controls > * { padding-inline: 6px; white-space: nowrap; } }

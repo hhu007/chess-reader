@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_POSITION, fenToPlacement, isPromotion, newGame, numberMoves, outcomeText, parseGame,
-  placementToFen, playMove, positionProblem, pvToSan, replay, toPgn,
+  placementToFen, playMove, positionProblem, pvToSan, replay, splitPgn, toPgn,
 } from "../src/chess";
 
 const SAMPLE = "r5rk/1R3p1p/4p3/2Np1p2/p1nP4/P1P3PP/3q1PK1/1Q2R3 w - - 0 1";
@@ -67,9 +67,28 @@ describe("FEN and PGN", () => {
   });
   it("opens the first of several games and rejects junk", () => {
     const two = '[Event "A"]\n\n1. e4 *\n\n[Event "B"]\n\n1. d4 *';
-    expect(parseGame(two)).toMatchObject({ game: { moves: ["e4"] }, note: "This file has 2 games. Opened the first one." });
+    expect(parseGame(two)).toMatchObject({ game: { moves: ["e4"] } });
     expect(() => parseGame("hello there")).toThrow();
     expect(() => parseGame("  ")).toThrow();
     expect(() => parseGame("1. e4 e5 2. Ke3")).toThrow();
+  });
+  it("reads the main moves when side notes are unusual", () => {
+    const { game } = parseGame('[White "Ann"]\n\n% note\n1. e4 {a (b} e5 (1... -- 2. d4 (2. c4)) 2. Nf3 ; end (\nNc6 1-0');
+    expect(game).toMatchObject({ moves: ["e4", "e5", "Nf3", "Nc6"], headers: { White: "Ann" } });
+  });
+  it("splits a file into games and names them", () => {
+    const file = '\uFEFF[Event "Club"]\r\n[White "Ann"]\r\n[Black "Bo \\"B\\" Lee"]\r\n[Date "2024.05.01"]\r\n[Result "1-0"]\r\n\r\n1. e4 {see\r\n[White "not a tag"]\r\n[%clk 1:00]} e5 1-0\r\n\r\n' +
+      '[White "Cy"]\n[Black "?"]\n[Date "????.??.??"]\n\n1. d4 *\n[Event "Study"]\n[White "?"]\n\n1. c4 *\n\n1. b3 *';
+    const entries = splitPgn(file);
+    expect(entries.map((e) => [e.title, e.detail])).toEqual([
+      ['Ann – Bo "B" Lee', "1-0 · Club · 2024"],
+      ["Cy – ?", ""],
+      ["Study", ""],
+    ]);
+    expect(parseGame(entries[0].text).game.moves).toEqual(["e4", "e5"]);
+    expect(parseGame(entries[1].text).game.moves).toEqual(["d4"]);
+    expect(splitPgn("1. e4 e5")).toHaveLength(1);
+    // Saving the texts and splitting them again, as a reload does, gives the same games.
+    expect(splitPgn(entries.map((e) => e.text).join("\n\n"))).toEqual(entries);
   });
 });

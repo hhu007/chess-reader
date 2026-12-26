@@ -12,15 +12,19 @@ import {
   playMove,
   pvToSan,
   replay,
+  splitPgn,
   toPgn,
   type Game,
+  type PgnEntry,
 } from "./chess";
 import { Editor } from "./Editor";
+import { GameBrowser } from "./GameBrowser";
 import { PictureImport } from "./PictureImport";
 import { createEngine, formatScore, whiteShare, type Engine, type Line } from "./engine";
 import { pieceName, pieceSets, type PieceSet } from "./pieces";
 
 const SAVE_KEY = "chess-reader-2";
+const FILE_KEY = "chess-reader-pgn";
 /** The app used to open on this diagram, saved under the old key even if nobody touched it. */
 const OLD_KEY = "chess-reader";
 const OLD_DEFAULT = "r5rk/1R3p1p/4p3/2Np1p2/p1nP4/P1P3PP/3q1PK1/1Q2R3 w - - 0 1";
@@ -32,23 +36,40 @@ const LEVELS = [
   { label: "Full strength", elo: undefined },
 ];
 
-type State = { game: Game; ply: number };
+/** The PGN file being browsed, if it holds several games. `opened` is the current game's moves as they are in the file. */
+type GameFile = { entries: PgnEntry[]; index: number; opened: string };
+type State = { game: Game; ply: number; file: GameFile | null };
 type Mode = "analyze" | "play" | "edit";
 
 function loadSaved(): State {
   try {
     const current = localStorage.getItem(SAVE_KEY);
-    const saved = JSON.parse(current ?? localStorage.getItem(OLD_KEY) ?? "") as State;
+    const saved: { game: Game; ply: number; file?: Omit<GameFile, "entries"> | null } = JSON.parse(current ?? localStorage.getItem(OLD_KEY) ?? "");
     replay(saved.game);
     if (!current && saved.game.startFen === OLD_DEFAULT && !saved.game.moves.length) throw new Error("untouched");
-    return { game: saved.game, ply: Math.min(Math.max(0, saved.ply), saved.game.moves.length) };
+    const entries = saved.file ? splitPgn(localStorage.getItem(FILE_KEY) ?? "") : [];
+    return {
+      game: saved.game,
+      ply: Math.min(Math.max(0, saved.ply), saved.game.moves.length),
+      file: saved.file && entries[saved.file.index] && entries.length > 1 ? { ...saved.file, entries } : null,
+    };
   } catch {
-    return { game: newGame(), ply: 0 };
+    return { game: newGame(), ply: 0, file: null };
+  }
+}
+
+/** Many older PGN files aren't UTF-8, which would garble names with accents. */
+function decodeText(bytes: ArrayBuffer): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
   }
 }
 
 export function App() {
-  const [{ game, ply }, setState] = useState<State>(loadSaved);
+  const [now, setState] = useState<State>(loadSaved);
+  const { game, ply, file } = now;
   const [mode, setMode] = useState<Mode>("analyze");
   const [flipped, setFlipped] = useState(false);
   const [pieceSet, setPieceSet] = useState<PieceSet>("staunton");
@@ -80,23 +101,34 @@ export function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ game, ply }));
+      const place = file && { index: file.index, opened: file.opened };
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ game, ply, file: place }));
     } catch {
       // Private browsing can block storage; the app still works without it.
     }
-  }, [game, ply]);
+  }, [game, ply, file]);
+
+  const entries = file?.entries;
+  useEffect(() => {
+    try {
+      localStorage.removeItem(FILE_KEY);
+      if (entries) localStorage.setItem(FILE_KEY, entries.map((e) => e.text).join("\n\n"));
+    } catch {
+      // A very large file doesn't fit; it then has to be loaded again after a reload.
+    }
+  }, [entries]);
 
   const play = useCallback(
     (move: Parameters<typeof playMove>[2]): boolean => {
       const next = playMove(game, ply, move);
       if (!next) return false;
-      setState({ game: next.game, ply: next.ply });
-      setNotice(next.replaced ? { text: "This move replaced the later ones.", undo: { game, ply } } : null);
+      setState({ ...now, game: next.game, ply: next.ply });
+      setNotice(next.replaced ? { text: "This move replaced the later ones.", undo: now } : null);
       setSelected(null);
       setPromotion(null);
       return true;
     },
-    [game, ply],
+    [now, game, ply],
   );
 
   const goTo = useCallback(
@@ -108,10 +140,14 @@ export function App() {
     [],
   );
 
-  const open = (next: Game, text?: string) => {
-    setNotice({ text: text ?? "Position opened.", undo: { game, ply } });
+  const open = (next: Game, text?: string, nextFile: GameFile | null = null) => {
+    const browsing = !!file && file.entries === nextFile?.entries;
+    // Going from game to game needs no message, unless moves tried on the last one are left behind.
+    const lost = browsing && game.moves.join(" ") !== file.opened;
+    const message = [text, lost && "Your moves in the last game weren't kept."].filter(Boolean).join(" ");
+    setNotice(message || !browsing ? { text: message || "Position opened.", undo: now } : null);
     // Show a finished game from its start, ready to step through.
-    setState({ game: next, ply: 0 });
+    setState({ game: next, ply: 0, file: nextFile });
     setSelected(null);
     setPromotion(null);
     if (mode === "play") setFlipped(false);
@@ -119,11 +155,46 @@ export function App() {
     setMode("analyze");
   };
 
-  const openFile = async (file: File) => {
-    if (file.type.startsWith("image/")) return setPicture(file);
+  /** Opens the first readable game from `index` on, going in `direction`. Throws if there is none. */
+  const openEntry = (entries: PgnEntry[], index: number, direction: 1 | -1 | 0, text = "") => {
+    let problem: unknown;
+    const skipped: number[] = [];
+    for (let i = index; entries[i]; i += direction) {
+      try {
+        const { game: next } = parseGame(entries[i].text);
+        const skip = skipped.length === 1 ? `Skipped game ${skipped[0]}, which couldn't be read.`
+          : skipped.length ? `Skipped ${skipped.length} games that couldn't be read.` : "";
+        open(next, `${text} ${skip}`.trim(), { entries, index: i, opened: next.moves.join(" ") });
+        return;
+      } catch (e) {
+        problem ??= e;
+        skipped.push(i + 1);
+        if (!direction) break;
+      }
+    }
+    throw problem;
+  };
+
+  const browse = (index: number, direction: 1 | -1 | 0) => {
     try {
-      const { game, note } = parseGame(await file.text());
-      open(game, note);
+      openEntry(file!.entries, index, direction);
+    } catch {
+      setNotice({ text: `Game ${index + 1} couldn't be read.` });
+    }
+  };
+
+  /** Opens a FEN, a game, or a whole file of games. Throws an Error with a readable message. */
+  const openText = (text: string) => {
+    const entries = splitPgn(text);
+    if (entries.length > 1) return openEntry(entries, 0, 1, `This file has ${entries.length} games.`);
+    const { game: next, note } = parseGame(text);
+    open(next, note);
+  };
+
+  const openFile = async (picked: File) => {
+    if (picked.type.startsWith("image/")) return setPicture(picked);
+    try {
+      openText(decodeText(await picked.arrayBuffer()));
     } catch (e) {
       setNotice({ text: e instanceof Error ? e.message : "Couldn't read this file." });
     }
@@ -321,6 +392,14 @@ export function App() {
               )}
             </div>
           </div>
+          {file && (
+            <GameBrowser
+              entries={file.entries}
+              index={file.index}
+              onStep={(d) => browse(file.index + d, d)}
+              onPick={(i) => browse(i, 0)}
+            />
+          )}
           <div className="controls">
             <button className="step" onClick={() => goTo(0)} disabled={ply === 0} aria-label="First move">{"⏮\uFE0E"}</button>
             <button className="step" onClick={() => goTo(ply - 1)} disabled={ply === 0} aria-label="Previous move">{"◀\uFE0E"}</button>
@@ -447,8 +526,8 @@ export function App() {
                   // Go back to the player's own previous turn.
                   const back = chess.turn() === human ? 2 : 1;
                   const to = Math.max(0, ply - back);
-                  setState({ game: { ...game, moves: game.moves.slice(0, to) }, ply: to });
-                  setNotice({ text: "Move taken back.", undo: { game, ply } });
+                  setState({ game: { ...game, moves: game.moves.slice(0, to) }, ply: to, file });
+                  setNotice({ text: "Move taken back.", undo: now });
                   setSelected(null);
                 }}
               >
@@ -465,7 +544,7 @@ export function App() {
             </section>
           )}
 
-          <Files game={game} fen={fen} open={open} startNew={() => open(newGame(), "New game ready.")} />
+          <Files game={game} fen={fen} openText={openText} startNew={() => open(newGame(), "New game ready.")} />
         </aside>
       </main>
     </Shell>
@@ -476,7 +555,7 @@ function Shell(props: { pieceSet: PieceSet; setPieceSet: (s: PieceSet) => void; 
   return (
     <div className="app">
       <header>
-        <h1>Chess Reader <span className="by">by H.H</span></h1>
+        <h1>Chess Reader <span className="by">by H.H.</span></h1>
         <label>
           Pieces
           <select value={props.pieceSet} onChange={(e) => props.setPieceSet(e.target.value as PieceSet)}>
@@ -513,14 +592,13 @@ function MoveList({ game, ply, goTo }: { game: Game; ply: number; goTo: (n: numb
   );
 }
 
-function Files(props: { game: Game; fen: string; open: (g: Game, note?: string) => void; startNew: () => void }) {
+function Files(props: { game: Game; fen: string; openText: (text: string) => void; startNew: () => void }) {
   const [text, setText] = useState("");
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
 
   const load = (input: string) => {
     try {
-      const { game, note } = parseGame(input);
-      props.open(game, note);
+      props.openText(input);
       setText("");
       setMessage(null);
     } catch (e) {
