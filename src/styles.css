@@ -98,4 +98,4 @@ fieldset label { display: flex; gap: 6px; align-items: center; min-height: 30px;
 }
 @media (prefers-reduced-motion: reduce) { .eval div { transition: none; } }
 /* iPhones zoom the page when a focused field has text smaller than 16px. */
-@media (pointer: coarse) { textarea { font-size: 16px; } }
+@media (pointer: coarse) { .tip { display: none; } textarea { font-size: 16px; } }
