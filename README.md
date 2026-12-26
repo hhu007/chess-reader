@@ -12,6 +12,9 @@ On every tab you can move both sides, play against Stockfish, or turn the engine
 game to the end of myTactics, myPositional, myOpening or myEndgame. Those files are kept in the browser
 (IndexedDB, `src/myFiles.ts`), because a web page can't add to a file on the phone. The PGN tab saves copies.
 
+On an iPhone, Share > Add to Home Screen installs it as an app. The installed app keeps its own files, apart
+from Safari's. `scripts/make-icons.mjs` draws its icons.
+
     npm install
     npm run dev      # then open http://localhost:5173
     npm run phone    # open it on a phone on the same Wi-Fi: use the https address it prints

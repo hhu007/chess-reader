@@ -743,8 +743,8 @@ function Shell(props: { pieceSet: PieceSet; setPieceSet: (s: PieceSet) => void; 
       </header>
       {props.children}
       <footer>
-        Analysis by <a href="https://github.com/nmrugg/stockfish.js">Stockfish 19 lite</a>, licensed under the{" "}
-        <a href={`${import.meta.env.BASE_URL}engine/LICENSE.txt`}>GPL v3</a>.
+        Analysis by <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noreferrer">Stockfish 19 lite</a>, licensed under the{" "}
+        <a href={`${import.meta.env.BASE_URL}engine/LICENSE.txt`} target="_blank" rel="noreferrer">GPL v3</a>.
       </footer>
     </div>
   );

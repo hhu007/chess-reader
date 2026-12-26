@@ -17,7 +17,7 @@ body { margin: 0; }
 h1, h2, p, ol, fieldset { margin: 0; }
 h1 { font-size: 1.2rem; }
 h2 { font-size: 1rem; margin-bottom: .4rem; }
-.app { max-width: 1160px; margin: 0 auto; padding: 14px 16px; }
+.app { max-width: 1160px; margin: 0 auto; padding: 14px 16px; padding-bottom: max(14px, env(safe-area-inset-bottom)); }
 header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
 header label { display: flex; gap: 8px; align-items: center; }
 footer { margin-top: 20px; font-size: .85rem; color: var(--muted); }
@@ -119,4 +119,4 @@ fieldset label { display: flex; gap: 6px; align-items: center; min-height: 30px;
 /* iPhones zoom the page when a focused field has text smaller than 16px. */
 @media (pointer: coarse) { .tip { display: none; } .button.touch { display: inline-block; } textarea, .games-list input { font-size: 16px; } }
 /* Keeps each row of buttons on one line on phones. */
-@media (max-width: 430px) { .controls { gap: 6px; flex-wrap: nowrap; } .controls > * { padding-inline: 6px; white-space: nowrap; } }
+@media (max-width: 480px) { .controls { gap: 6px; flex-wrap: nowrap; } .controls > * { padding-inline: 6px; white-space: nowrap; } }
