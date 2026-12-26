@@ -1,4 +1,3 @@
-import type { Color } from "chess.js";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import type { Placement } from "./chess";
 import { Editor } from "./Editor";
@@ -67,8 +66,6 @@ export function PictureImport(props: {
   const [found, setFound] = useState(true);
   const [read, setRead] = useState<{ id: number; squares: SquareReading[] } | null>(null);
   const [blackBelow, setBlackBelow] = useState(false);
-  // Kept here because the editor starts over when the picture is read again.
-  const [turn, setTurn] = useState<Color | null>(null);
   const [error, setError] = useState<string | null>(null);
   const run = useRef(0);
 
@@ -91,7 +88,6 @@ export function PictureImport(props: {
     setPicture(null);
     setRead(null);
     setError(null);
-    setTurn(null);
     (async () => {
       try {
         const loaded = await loadPicture(props.file);
@@ -145,11 +141,10 @@ export function PictureImport(props: {
     return (
       <Editor
         key={`${read.id}-${blackBelow}`}
-        start={{ placement, turn, castling: "" }}
+        start={{ placement, turn: null, castling: "" }}
         unsure={unsure}
         flipped={blackBelow}
         pieceSet={props.pieceSet}
-        onTurn={setTurn}
         onDone={(fen) => props.onDone(fen, blackBelow)}
         onCancel={props.onCancel}
       >

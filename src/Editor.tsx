@@ -19,33 +19,31 @@ const RIGHTS = [
 ];
 
 export function Editor(props: {
-  /** `turn` is null when it's unknown, as it is after reading a picture. */
+  /** `turn` is null when it's unknown, as it is after reading a picture. Then two buttons ask for it. */
   start: { placement: Placement; turn: Color | null; castling: string };
   /** Squares the picture reader wasn't sure about. */
   unsure?: string[];
   flipped: boolean;
   pieceSet: PieceSet;
-  onTurn?: (turn: Color) => void;
   onDone: (fen: string) => void;
   onCancel: () => void;
   children?: ReactNode;
 }) {
   const [placement, setPlacement] = useState<Placement>(props.start.placement);
-  const [turn, setTurn] = useState(props.start.turn);
+  const [turn, setTurn] = useState<Color>(props.start.turn ?? "w");
+  const askTurn = props.start.turn === null;
   const [castling, setCastling] = useState(props.start.castling);
   const [brush, setBrush] = useState<string>("move");
   const [unsure, setUnsure] = useState(props.unsure ?? []);
 
-  const fen = placementToFen(placement, turn ?? "w", castling);
-  // With the turn unknown, a "king in check" message could be wrong, so ask for the turn first.
-  const problem = turn ? positionProblem(fen) : "Choose whose turn it is.";
+  const choices = (askTurn ? (["w", "b"] as const) : [turn]).map((c) => {
+    const fen = placementToFen(placement, c, castling);
+    return { turn: c, fen, problem: positionProblem(fen) };
+  });
+  const problems = [...new Set(choices.map((c) => c.problem).filter(Boolean))].join(" ");
   const allowed = possibleCastling(placement);
   const pieces = pieceSets[props.pieceSet];
 
-  const chooseTurn = (c: Color) => {
-    setTurn(c);
-    props.onTurn?.(c);
-  };
   const checked = (...squares: string[]) => setUnsure((old) => old.filter((s) => !squares.includes(s)));
   const squareStyles: Record<string, CSSProperties> = {};
   for (const s of unsure) squareStyles[s] = { boxShadow: "inset 0 0 0 4px #1f6f8f" };
@@ -66,15 +64,17 @@ export function Editor(props: {
           {unsure.join(", ")}. Click a square to clear its mark.
         </p>
       )}
-      <fieldset>
-        <legend>Whose turn is it?</legend>
-        {(["w", "b"] as const).map((c) => (
-          <label key={c}>
-            <input type="radio" name="turn" checked={turn === c} onChange={() => chooseTurn(c)} />
-            {c === "w" ? "White" : "Black"}
-          </label>
-        ))}
-      </fieldset>
+      {!askTurn && (
+        <fieldset>
+          <legend>Whose turn is it?</legend>
+          {(["w", "b"] as const).map((c) => (
+            <label key={c}>
+              <input type="radio" name="turn" checked={turn === c} onChange={() => setTurn(c)} />
+              {c === "w" ? "White" : "Black"}
+            </label>
+          ))}
+        </fieldset>
+      )}
 
       {allowed && (
         <fieldset>
@@ -94,9 +94,13 @@ export function Editor(props: {
         </fieldset>
       )}
 
-      <p className="problem" role="status">{problem}</p>
+      <p className="problem" role="status">{problems}</p>
       <div className="row">
-        <button className="primary" disabled={!!problem} onClick={() => props.onDone(fen)}>Use this position</button>
+        {choices.map((c) => (
+          <button key={c.turn} className="primary" disabled={!!c.problem} onClick={() => props.onDone(c.fen)}>
+            {!askTurn ? "Use this position" : c.turn === "w" ? "White first" : "Black first"}
+          </button>
+        ))}
         <button onClick={props.onCancel}>Cancel</button>
       </div>
     </>
@@ -167,7 +171,7 @@ export function Editor(props: {
           <button
             onClick={() => {
               setPlacement(fenToPlacement(DEFAULT_POSITION));
-              chooseTurn("w");
+              setTurn("w");
               setCastling("KQkq");
             }}
           >
