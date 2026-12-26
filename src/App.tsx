@@ -306,10 +306,10 @@ export function App() {
             </div>
           </div>
           <div className="controls">
-            <button onClick={() => goTo(0)} disabled={ply === 0} aria-label="First move">⏮</button>
-            <button onClick={() => goTo(ply - 1)} disabled={ply === 0} aria-label="Previous move">◀</button>
-            <button onClick={() => goTo(ply + 1)} disabled={atEnd} aria-label="Next move">▶</button>
-            <button onClick={() => goTo(game.moves.length)} disabled={atEnd} aria-label="Last move">⏭</button>
+            <button onClick={() => goTo(0)} disabled={ply === 0} aria-label="First move">{"⏮\uFE0E"}</button>
+            <button onClick={() => goTo(ply - 1)} disabled={ply === 0} aria-label="Previous move">{"◀\uFE0E"}</button>
+            <button onClick={() => goTo(ply + 1)} disabled={atEnd} aria-label="Next move">{"▶\uFE0E"}</button>
+            <button onClick={() => goTo(game.moves.length)} disabled={atEnd} aria-label="Last move">{"⏭\uFE0E"}</button>
             <button onClick={() => setFlipped(!flipped)}>Flip board</button>
             <button onClick={() => setMode("edit")}>Edit position</button>
             <label className="button primary">

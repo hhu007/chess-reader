@@ -5,6 +5,7 @@ analyze with Stockfish or play against it.
 
     npm install
     npm run dev      # then open http://localhost:5173
+    npm run phone    # open it on a phone on the same Wi-Fi: use the Network address it prints
     npm test
     npm run build    # static site in dist/
 
