@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { PgnEntry } from "./chess";
+import { findGames, type PgnEntry } from "./chess";
 
-/** Enough to scroll through; beyond this, searching is quicker and keeps phones fast. */
+/** Files can hold hundreds of thousands of games, so only this many are listed at once. */
 const SHOWN = 200;
 
 /** Moves between the games of a PGN file that holds more than one. */
@@ -51,29 +51,20 @@ function GameList({ entries, index, onPick }: { entries: PgnEntry[]; index: numb
     if (current) list.current.scrollTop = current.offsetTop - list.current.offsetTop - 60;
   }, []);
 
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const found = entries
-    .map((e, i) => ({ ...e, i }))
-    .filter((e) => {
-      const text = `${e.i + 1} ${e.title} ${e.detail}`.toLowerCase();
-      return words.every((w) => text.includes(w));
-    });
-  // Without a search, start the shown part near the current game.
-  const from = words.length ? 0 : Math.max(0, Math.min(index - SHOWN / 2, found.length - SHOWN));
-  const shown = found.slice(from, from + SHOWN);
+  const { shown, more } = findGames(entries, query, index, SHOWN);
 
   return (
     <div className="games-list">
       <input
         aria-label="Search games"
-        placeholder="Search by player, event or year"
+        placeholder="Search by name, event or number"
         value={query}
         autoComplete="off"
         autoCorrect="off"
         onChange={(e) => setQuery(e.target.value)}
       />
       <ol ref={list}>
-        {shown.map((e) => (
+        {shown.map((i) => ({ ...entries[i], i })).map((e) => (
           <li key={e.i}>
             <button
               aria-current={e.i === index ? "true" : undefined}
@@ -85,9 +76,11 @@ function GameList({ entries, index, onPick }: { entries: PgnEntry[]; index: numb
           </li>
         ))}
       </ol>
-      {!found.length && <p className="hint">No games match.</p>}
-      {found.length > SHOWN && (
-        <p className="hint">Showing {SHOWN} of {found.length} games. Search to find the others.</p>
+      {!shown.length && <p className="hint">No games match.</p>}
+      {more && (
+        <p className="hint">
+          {query.trim() ? `Showing the first ${SHOWN} matches. Type more to narrow them down.` : "Search to find games further away."}
+        </p>
       )}
     </div>
   );

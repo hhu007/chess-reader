@@ -176,13 +176,40 @@ export function splitPgn(input: string): PgnEntry[] {
       const value = new RegExp(`^\\s*\\[${name}\\s+"((?:\\\\.|[^"\\\\])*)"`, "m").exec(text)?.[1].replace(/\\(.)/g, "$1").trim();
       return value && !/^[?.\-*\s]+$/.test(value) ? value : "";
     };
-    const players = [tag("White"), tag("Black")];
+    // Puzzle files put "solver" where a player's name would go.
+    const players = [tag("White"), tag("Black")].map((name) => (/^solver$/i.test(name) ? "" : name));
     const event = tag("Event");
     const title = players.some(Boolean) ? players.map((p) => p || "?").join(" – ") : event || `Game ${i + 1}`;
     const year = /^\d{4}/.exec(tag("Date"))?.[0] ?? "";
     const detail = [tag("Result"), title === event ? "" : event, year].filter(Boolean).join(" · ");
     return { text, title, detail };
   });
+}
+
+/**
+ * Which games to list: those around `index`, or the first ones with every searched word.
+ * A word has to match from its start, so "0749" doesn't bring up "970749".
+ */
+export function findGames(entries: PgnEntry[], query: string, index: number, limit: number): { shown: number[]; more: boolean } {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) {
+    const from = Math.max(0, Math.min(index - Math.floor(limit / 2), entries.length - limit));
+    const length = Math.min(limit, entries.length);
+    return { shown: Array.from({ length }, (_, i) => from + i), more: entries.length > limit };
+  }
+  const startsWord = (text: string, word: string) => {
+    for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1))
+      if (at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1])) return true;
+    return false;
+  };
+  const shown: number[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const text = `${i + 1} ${entries[i].title} ${entries[i].detail}`.toLowerCase();
+    if (!words.every((w) => startsWord(text, w))) continue;
+    if (shown.length === limit) return { shown, more: true };
+    shown.push(i);
+  }
+  return { shown, more: false };
 }
 
 /** Leaves only the tags and main moves of a game, dropping what the PGN reader may stumble over. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_POSITION, fenToPlacement, isPromotion, newGame, numberMoves, outcomeText, parseGame,
+  DEFAULT_POSITION, fenToPlacement, findGames, isPromotion, newGame, numberMoves, outcomeText, parseGame,
   placementToFen, playMove, positionProblem, pvToSan, replay, splitPgn, toPgn,
 } from "../src/chess";
 
@@ -88,7 +88,18 @@ describe("FEN and PGN", () => {
     expect(parseGame(entries[0].text).game.moves).toEqual(["e4", "e5"]);
     expect(parseGame(entries[1].text).game.moves).toEqual(["d4"]);
     expect(splitPgn("1. e4 e5")).toHaveLength(1);
+    const puzzle = '[Event "0749 51610"]\n[White "solver"]\n[Black "?"]\n[Result "*"]\n\n1. e4 *';
+    expect(splitPgn(puzzle)[0]).toMatchObject({ title: "0749 51610", detail: "" });
     // Saving the texts and splitting them again, as a reload does, gives the same games.
     expect(splitPgn(entries.map((e) => e.text).join("\n\n"))).toEqual(entries);
+  });
+  it("finds games by the start of words", () => {
+    const names = ["0485 970749", "0749 51610", "Vachier-Lagrave – Müller", "0749 88"];
+    const entries = names.map((title) => ({ text: "", title, detail: "" }));
+    expect(findGames(entries, "0749", 0, 10)).toEqual({ shown: [1, 3], more: false });
+    expect(findGames(entries, "0749", 0, 1)).toEqual({ shown: [1], more: true });
+    expect(findGames(entries, "müll lagr", 0, 10).shown).toEqual([2]);
+    expect(findGames(entries, " ", 3, 2)).toEqual({ shown: [2, 3], more: true });
+    expect(findGames(entries, "", 0, 10)).toEqual({ shown: [0, 1, 2, 3], more: false });
   });
 });
