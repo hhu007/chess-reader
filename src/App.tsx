@@ -2,6 +2,8 @@ import type { Color } from "chess.js";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Board } from "./Board";
 import {
+  DEFAULT_POSITION,
+  cutAt,
   fenToPlacement,
   isPromotion,
   legalTargets,
@@ -13,6 +15,7 @@ import {
   pvToSan,
   replay,
   splitPgn,
+  toNamedPgn,
   toPgn,
   type Game,
   type PgnEntry,
@@ -20,10 +23,13 @@ import {
 import { Editor } from "./Editor";
 import { GameBrowser } from "./GameBrowser";
 import { PictureImport } from "./PictureImport";
+import { MY_FILES, addToMyFile, giveFile, noGames, readMyGames, takeBackSaved, type MyFile, type MyGames } from "./myFiles";
 import { createEngine, formatScore, whiteShare, type Engine, type Line } from "./engine";
 import { pieceName, pieceSets, type PieceSet } from "./pieces";
 
-const SAVE_KEY = "chess-reader-2";
+const SAVE_KEY = "chess-reader-3";
+/** Before there were tabs, one board was saved here. */
+const ONE_BOARD_KEY = "chess-reader-2";
 const FILE_KEY = "chess-reader-pgn";
 /** The app used to open on this diagram, saved under the old key even if nobody touched it. */
 const OLD_KEY = "chess-reader";
@@ -41,21 +47,48 @@ type GameFile = { entries: PgnEntry[]; index: number; opened: string };
 type State = { game: Game; ply: number; file: GameFile | null };
 type Mode = "analyze" | "play" | "edit";
 
-function loadSaved(): State {
+/** Each tab has its own board, so reading a diagram doesn't close the PGN file being studied. */
+const TABS = { diagram: "Diagram", pgn: "PGN", play: "Play" } as const;
+type Tab = keyof typeof TABS;
+type Boards = Record<Tab, State>;
+type SavedBoard = { game: Game; ply: number; file?: Omit<GameFile, "entries"> | null };
+
+const emptyBoard = (): State => ({ game: newGame(), ply: 0, file: null });
+
+function restore(saved: SavedBoard | undefined): State {
   try {
-    const current = localStorage.getItem(SAVE_KEY);
-    const saved: { game: Game; ply: number; file?: Omit<GameFile, "entries"> | null } = JSON.parse(current ?? localStorage.getItem(OLD_KEY) ?? "");
-    replay(saved.game);
-    if (!current && saved.game.startFen === OLD_DEFAULT && !saved.game.moves.length) throw new Error("untouched");
-    const entries = saved.file ? splitPgn(localStorage.getItem(FILE_KEY) ?? "") : [];
+    replay(saved!.game);
+    const entries = saved!.file ? splitPgn(localStorage.getItem(FILE_KEY) ?? "") : [];
     return {
-      game: saved.game,
-      ply: Math.min(Math.max(0, saved.ply), saved.game.moves.length),
-      file: saved.file && entries[saved.file.index] && entries.length > 1 ? { ...saved.file, entries } : null,
+      game: saved!.game,
+      ply: Math.min(Math.max(0, saved!.ply), saved!.game.moves.length),
+      file: saved!.file && entries[saved!.file.index] ? { ...saved!.file, entries } : null,
     };
   } catch {
-    return { game: newGame(), ply: 0, file: null };
+    return emptyBoard();
   }
+}
+
+function loadSaved(): { tab: Tab; boards: Boards } {
+  const boards: Boards = { diagram: emptyBoard(), pgn: emptyBoard(), play: emptyBoard() };
+  try {
+    const current = localStorage.getItem(SAVE_KEY);
+    if (current) {
+      const saved: { tab: Tab; boards: Record<Tab, SavedBoard> } = JSON.parse(current);
+      for (const tab of Object.keys(TABS) as Tab[]) boards[tab] = restore(saved.boards[tab]);
+      return { tab: saved.tab in TABS ? saved.tab : "diagram", boards };
+    }
+    const one = localStorage.getItem(ONE_BOARD_KEY);
+    const saved: SavedBoard = JSON.parse(one ?? localStorage.getItem(OLD_KEY) ?? "null");
+    if (saved && (one || saved.game.startFen !== OLD_DEFAULT || saved.game.moves.length)) {
+      const tab = saved.file ? "pgn" : "play";
+      boards[tab] = restore(saved);
+      return { tab, boards };
+    }
+  } catch {
+    // Nothing usable was saved.
+  }
+  return { tab: "diagram", boards };
 }
 
 /** Whether Black moves first, so the board is shown from Black's side. */
@@ -71,7 +104,15 @@ function decodeText(bytes: ArrayBuffer): string {
 }
 
 export function App() {
-  const [now, setState] = useState<State>(loadSaved);
+  const [saved] = useState(loadSaved);
+  const [tab, setTab] = useState<Tab>(saved.tab);
+  const [boards, setBoards] = useState<Boards>(saved.boards);
+  const now = boards[tab];
+  const setState = useCallback(
+    (next: State | ((old: State) => State)) =>
+      setBoards((all) => ({ ...all, [tab]: typeof next === "function" ? next(all[tab]) : next })),
+    [tab],
+  );
   const { game, ply, file } = now;
   const [mode, setMode] = useState<Mode>("analyze");
   const [flipped, setFlipped] = useState(() => blackFirst(game));
@@ -80,7 +121,10 @@ export function App() {
   const [level, setLevel] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
   const [promotion, setPromotion] = useState<{ from: string; to: string } | null>(null);
-  const [notice, setNotice] = useState<{ text: string; undo?: State } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; undo?: State; undoSave?: { id: number; game: Game; file: MyFile } } | null>(null);
+  const [myGames, setMyGames] = useState<MyGames>(noGames);
+  /** What was saved where, so that a second tap doesn't add the same game twice. */
+  const [savedIn, setSavedIn] = useState<{ game: Game; file: MyFile }[]>([]);
   const [engine, setEngine] = useState<Engine | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<{ fen: string; lines: Line[] }>({ fen: "", lines: [] });
@@ -104,14 +148,68 @@ export function App() {
 
   useEffect(() => {
     try {
-      const place = file && { index: file.index, opened: file.opened };
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ game, ply, file: place }));
+      const slim = (s: State): SavedBoard => ({ ...s, file: s.file && { index: s.file.index, opened: s.file.opened } });
+      const all = { diagram: slim(boards.diagram), pgn: slim(boards.pgn), play: slim(boards.play) };
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ tab, boards: all }));
     } catch {
       // Private browsing can block storage; the app still works without it.
     }
-  }, [game, ply, file]);
+  }, [boards, tab]);
 
-  const entries = file?.entries;
+  useEffect(() => {
+    readMyGames().then(setMyGames, () => {});
+  }, []);
+
+  const goToTab = (next: Tab) => {
+    if (next === tab) return;
+    setTab(next);
+    setFlipped(blackFirst(boards[next].game));
+    setMode("analyze");
+    setHints(false);
+    setSelected(null);
+    setPromotion(null);
+    setNotice(null);
+  };
+
+  /** Pictures are always read into the Diagram tab, also when they're pasted elsewhere. */
+  const openPicture = (picked: Blob) => {
+    goToTab("diagram");
+    setPicture(picked);
+  };
+
+  const saveTo = async (name: MyFile) => {
+    setSavedIn((old) => [...old.slice(-30), { game, file: name }]);
+    const forget = () => setSavedIn((old) => old.filter((s) => s.game !== game || s.file !== name));
+    try {
+      const { id, number } = await addToMyFile(name, (n) => toNamedPgn(game, `${name} ${n}`, new Date()));
+      setNotice({ text: `Saved in ${name} as game ${number}.`, undoSave: { id, game, file: name } });
+      setMyGames(await readMyGames());
+    } catch {
+      forget();
+      setNotice({ text: `Couldn't save in ${name}. The browser may be blocking storage, as in private browsing.` });
+    }
+  };
+
+  const undo = async ({ undo: before, undoSave }: NonNullable<typeof notice>) => {
+    setNotice(null);
+    if (before) {
+      setState(before);
+      if (before.game.startFen !== game.startFen) setFlipped(blackFirst(before.game));
+      // A game with moves still to come is for looking at, not for playing on.
+      if (before.ply < before.game.moves.length) setMode("analyze");
+    }
+    if (undoSave) {
+      try {
+        await takeBackSaved(undoSave.id);
+        setSavedIn((old) => old.filter((s) => s.game !== undoSave.game || s.file !== undoSave.file));
+        setMyGames(await readMyGames());
+      } catch {
+        setNotice({ text: `Couldn't take the game out of ${undoSave.file}.` });
+      }
+    }
+  };
+
+  const entries = boards.pgn.file?.entries;
   useEffect(() => {
     try {
       localStorage.removeItem(FILE_KEY);
@@ -131,7 +229,7 @@ export function App() {
       setPromotion(null);
       return true;
     },
-    [now, game, ply],
+    [now, game, ply, setState],
   );
 
   const goTo = useCallback(
@@ -140,7 +238,7 @@ export function App() {
       setSelected(null);
       setPromotion(null);
     },
-    [],
+    [setState],
   );
 
   const open = (next: Game, text?: string, nextFile: GameFile | null = null) => {
@@ -195,7 +293,7 @@ export function App() {
   };
 
   const openFile = async (picked: File) => {
-    if (picked.type.startsWith("image/")) return setPicture(picked);
+    if (picked.type.startsWith("image/")) return openPicture(picked);
     try {
       openText(decodeText(await picked.arrayBuffer()));
     } catch (e) {
@@ -233,7 +331,7 @@ export function App() {
   useEffect(() => {
     const take = (list: FileList | undefined | null): boolean => {
       const file = [...(list ?? [])].find((f) => f.type.startsWith("image/"));
-      if (file) setPicture(file);
+      if (file) keys.current.openPicture(file);
       return !!file;
     };
     const onPaste = (e: ClipboardEvent) => {
@@ -257,8 +355,8 @@ export function App() {
     };
   }, []);
 
-  const keys = useRef({ goTo, ply });
-  keys.current = { goTo, ply };
+  const keys = useRef({ goTo, ply, openPicture });
+  keys.current = { goTo, ply, openPicture };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest("input, textarea, select, .corner") || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -331,12 +429,75 @@ export function App() {
       </Shell>
     );
 
+  const untouched = !game.moves.length && game.startFen === DEFAULT_POSITION;
   const status = outcome ?? (engineToMove ? "Stockfish is thinking…" : null);
 
   return (
     <Shell pieceSet={pieceSet} setPieceSet={setPieceSet}>
       <main className="layout">
         <section className="board-area" aria-label="Chessboard">
+          <nav className="tabs main-tabs" aria-label="What to do">
+            {(Object.keys(TABS) as Tab[]).map((t) => (
+              <button key={t} aria-current={t === tab ? "page" : undefined} onClick={() => goToTab(t)}>{TABS[t]}</button>
+            ))}
+          </nav>
+          <div className="controls tools">
+            {tab === "diagram" && (
+              <>
+                <label className="button primary touch">
+                  Camera
+                  <PictureInput camera onPick={openPicture} />
+                </label>
+                <label className="button primary">
+                  Load diagram
+                  <PictureInput onPick={openPicture} />
+                </label>
+              </>
+            )}
+            {tab === "pgn" && (
+              <>
+                <label className="button primary">
+                  Load PGN
+                  {/* No "accept": iPhones may gray out file types they don't know, like .pgn. */}
+                  <input
+                    type="file"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (file) void openFile(file);
+                    }}
+                  />
+                </label>
+                <select
+                  aria-label="Open one of my files"
+                  value=""
+                  onChange={(e) => {
+                    const name = e.target.value as MyFile;
+                    openEntry(splitPgn(myGames[name].join("\n\n")), 0, 1, `${name} opened.`);
+                  }}
+                >
+                  <option value="" disabled>My files</option>
+                  {MY_FILES.map((name) => (
+                    <option key={name} value={name} disabled={!myGames[name].length}>{name} ({myGames[name].length})</option>
+                  ))}
+                </select>
+              </>
+            )}
+            {tab === "play" && (
+              <button
+                className="primary"
+                onClick={() => {
+                  open(newGame(), "New game ready.");
+                  if (mode !== "play") return;
+                  setMode("play");
+                  setFlipped(human === "b");
+                }}
+              >
+                New game
+              </button>
+            )}
+            {tab !== "pgn" && <button onClick={() => setMode("edit")}>Edit position</button>}
+          </div>
           <div className="board-row">
             {mode === "analyze" && hints && (
               <div
@@ -411,43 +572,42 @@ export function App() {
               <button className={hints ? "primary" : ""} onClick={() => setHints(!hints)}>{hints ? "Engine On" : "Engine Off"}</button>
             )}
           </div>
-          <div className="controls">
-            <label className="button primary">
-              Load diagram
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (file) setPicture(file);
-                }}
-              />
-            </label>
-            <label className="button">
-              Load PGN
-              {/* No "accept": iPhones may gray out file types they don't know, like .pgn. */}
-              <input
-                type="file"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (file) void openFile(file);
-                }}
-              />
-            </label>
-            <button onClick={() => setMode("edit")}>Edit position</button>
-          </div>
-          <p className="hint tip">You can also paste or drop a screenshot or diagram here.</p>
+          {tab === "diagram" && <p className="hint tip">You can also paste or drop a screenshot or diagram here.</p>}
         </section>
 
         <aside className="panel">
-          <div className="tabs" role="group" aria-label="Mode">
-            <button aria-pressed={mode === "analyze"} onClick={() => setMode("analyze")}>Analyze</button>
+          {status && <p className="status" role="status">{status}</p>}
+          <section aria-label="Save this game">
+            <h2>Add to my files</h2>
+            <div className="save">
+              {MY_FILES.map((name) => {
+                const there = savedIn.some((s) => s.game === game && s.file === name);
+                return (
+                  <button key={name} disabled={there || untouched} onClick={() => void saveTo(name)}>
+                    {there ? "✓ " : ""}{name}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+          {notice && (
+            <p className="notice" role="status">
+              {notice.text}{" "}
+              {(notice.undo || notice.undoSave) && <button className="link" onClick={() => void undo(notice)}>Undo</button>}
+            </p>
+          )}
+          <div className="tabs" role="group" aria-label="Opponent">
+            <button aria-pressed={mode === "analyze"} onClick={() => setMode("analyze")}>Play both sides</button>
             <button
               aria-pressed={mode === "play"}
               onClick={() => {
                 if (mode === "play") return;
+                // Stockfish answers only at the end of a game, so later moves have to go.
+                const next = cutAt(game, ply);
+                if (next !== game) {
+                  setState({ ...now, game: next });
+                  setNotice({ text: "Playing from here. The later moves were removed.", undo: now });
+                }
                 setHints(false);
                 setHuman(chess.turn());
                 setFlipped(chess.turn() === "b");
@@ -457,26 +617,7 @@ export function App() {
               Play Stockfish
             </button>
           </div>
-
-          {status && <p className="status" role="status">{status}</p>}
           {engineError && <p className="problem">{engineError}</p>}
-          {notice && (
-            <p className="notice">
-              {notice.text}{" "}
-              {notice.undo && (
-                <button
-                  className="link"
-                  onClick={() => {
-                    setState(notice.undo!);
-                    if (notice.undo!.game.startFen !== game.startFen) setFlipped(blackFirst(notice.undo!.game));
-                    setNotice(null);
-                  }}
-                >
-                  Undo
-                </button>
-              )}
-            </p>
-          )}
 
           {mode === "analyze" && !outcome && hints && (
             <section aria-label="Engine analysis">
@@ -546,10 +687,44 @@ export function App() {
             </section>
           )}
 
-          <Files game={game} fen={fen} openText={openText} startNew={() => open(newGame(), "New game ready.")} />
+          {tab === "pgn" && (
+            <>
+              <section aria-label="Copies of my files">
+                <h2>Save a copy of my files</h2>
+                <div className="save">
+                  {MY_FILES.map((name) => (
+                    <button
+                      key={name}
+                      disabled={!myGames[name].length}
+                      aria-label={`Save a copy of ${name}`}
+                      onClick={() => void giveFile(`${name}.pgn`, myGames[name].join("\n\n"))}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              </section>
+              <Files game={game} fen={fen} openText={openText} />
+            </>
+          )}
         </aside>
       </main>
     </Shell>
+  );
+}
+
+function PictureInput({ camera, onPick }: { camera?: boolean; onPick: (picked: File) => void }) {
+  return (
+    <input
+      type="file"
+      accept="image/*"
+      capture={camera ? "environment" : undefined}
+      onChange={(e) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (file) onPick(file);
+      }}
+    />
   );
 }
 
@@ -594,7 +769,7 @@ function MoveList({ game, ply, goTo }: { game: Game; ply: number; goTo: (n: numb
   );
 }
 
-function Files(props: { game: Game; fen: string; openText: (text: string) => void; startNew: () => void }) {
+function Files(props: { game: Game; fen: string; openText: (text: string) => void }) {
   const [text, setText] = useState("");
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
 
@@ -616,18 +791,9 @@ function Files(props: { game: Game; fen: string; openText: (text: string) => voi
       setMessage({ text: `Couldn't reach the clipboard. The ${name} is in the box above, ready to copy.` });
     }
   };
-  const save = () => {
-    const url = URL.createObjectURL(new Blob([`${toPgn(props.game)}\n`], { type: "application/x-chess-pgn" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "game.pgn";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
-
   return (
     <section aria-label="Open and save">
-      <h2>Open or save</h2>
+      <h2>Paste or copy</h2>
       <textarea
         aria-label="FEN or PGN"
         placeholder="Paste a FEN or PGN here"
@@ -638,12 +804,11 @@ function Files(props: { game: Game; fen: string; openText: (text: string) => voi
       />
       <div className="row">
         <button onClick={() => load(text)} disabled={!text.trim()}>Open text</button>
-        <button onClick={props.startNew}>New game</button>
       </div>
       <div className="row">
         <button onClick={() => copy(props.fen, "FEN")}>Copy FEN</button>
         <button onClick={() => copy(toPgn(props.game), "PGN")}>Copy PGN</button>
-        <button onClick={save}>Save PGN</button>
+        <button onClick={() => void giveFile("game.pgn", toPgn(props.game))}>Save PGN</button>
       </div>
       <p className={message?.error ? "problem" : "hint"} role="status">{message?.text}</p>
     </section>

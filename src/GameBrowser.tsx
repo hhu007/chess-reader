@@ -17,13 +17,13 @@ export function GameBrowser(props: {
 
   return (
     <section className="games" aria-label="Games in this file">
-      <div className="games-bar">
+      {entries.length > 1 && <div className="games-bar">
         <button onClick={() => props.onStep(-1)} disabled={index === 0} aria-label="Previous game">‹ Prev</button>
         <button aria-expanded={open} onClick={() => setOpen(!open)}>
           Game {index + 1} of {entries.length} {open ? "▴" : "▾"}
         </button>
         <button onClick={() => props.onStep(1)} disabled={index === entries.length - 1} aria-label="Next game">Next ›</button>
-      </div>
+      </div>}
       <p className="games-title"><strong>{title}</strong> {detail}</p>
       {open && (
         <GameList

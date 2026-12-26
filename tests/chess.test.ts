@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_POSITION, fenToPlacement, findGames, isPromotion, newGame, numberMoves, outcomeText, parseGame,
+  DEFAULT_POSITION, cutAt, toNamedPgn, fenToPlacement, findGames, isPromotion, newGame, numberMoves, outcomeText, parseGame,
   placementToFen, playMove, positionProblem, pvToSan, replay, splitPgn, toPgn,
 } from "../src/chess";
 
@@ -101,5 +101,23 @@ describe("FEN and PGN", () => {
     expect(findGames(entries, "müll lagr", 0, 10).shown).toEqual([2]);
     expect(findGames(entries, " ", 3, 2)).toEqual({ shown: [2, 3], more: true });
     expect(findGames(entries, "", 0, 10)).toEqual({ shown: [0, 1, 2, 3], more: false });
+  });
+  it("names games kept in the person's own files and reads them all back", () => {
+    const day = new Date(2026, 11, 5);
+    const position = "6k1/5ppp/8/8/8/8/5PPP/3RR1K1 w - - 0 1";
+    const first = toNamedPgn({ startFen: position, moves: ["Rd8#"], headers: {} }, "myTactics 1", day);
+    const { game } = parseGame('[Event "Club"]\n[White "Ann"]\n\n1. e4 e5 *');
+    const second = toNamedPgn(game, "myTactics 2", day);
+    const entries = splitPgn([first, second].join("\n\n"));
+    expect(entries.map((e) => [e.title, e.detail])).toEqual([["myTactics 1", "1-0 · 2026"], ["Ann – ?", "Club"]]);
+    expect(first).toContain('[Date "2026.12.05"]');
+    expect(parseGame(entries[0].text).game).toMatchObject({ startFen: position, moves: ["Rd8#"] });
+    expect(parseGame(entries[1].text).game.moves).toEqual(["e4", "e5"]);
+  });
+  it("cuts a game short to play on from there", () => {
+    const { game } = parseGame('[White "Ann"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 1-0');
+    expect(cutAt(game, 1)).toMatchObject({ moves: ["e4"], headers: { White: "Ann" } });
+    expect(cutAt(game, 1).headers.Result).toBeUndefined();
+    expect(cutAt(game, 3)).toBe(game);
   });
 });

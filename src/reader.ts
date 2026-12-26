@@ -420,3 +420,56 @@ export function blackIsBelow(squares: SquareReading[]): boolean {
   };
   return height("b") > height("w") + 0.5;
 }
+
+/** Averages each pixel with its neighbors, two to each side. The outer two rows and columns stay as they are. */
+function soften(data: Float32Array, width: number, height: number): Float32Array {
+  const across = data.slice();
+  for (let y = 0; y < height; y++)
+    for (let x = 2, i = y * width + 2; x < width - 2; x++, i++)
+      across[i] = (data[i - 2] + data[i - 1] + data[i] + data[i + 1] + data[i + 2]) / 5;
+  const out = across.slice();
+  for (let i = 2 * width; i < (height - 2) * width; i++)
+    out[i] = (across[i - 2 * width] + across[i - width] + across[i] + across[i + width] + across[i + 2 * width]) / 5;
+  return out;
+}
+
+/**
+ * How many degrees (up to 12, clockwise) a picture is turned, judged by its strongest straight edges:
+ * the lines of a board all point the same two ways. 0 when it's straight already or there's no clear answer.
+ */
+export function tiltOf(gray: Gray): number {
+  const { width, height } = gray;
+  // On very sharp edges the slope at a single pixel is too coarse to tell small angles apart.
+  const data = soften(soften(gray.data, width, height), width, height);
+  const PER_DEGREE = 5;
+  const bins = new Float64Array(90 * PER_DEGREE);
+  let total = 0;
+  for (let y = 2; y < height - 2; y += 2)
+    for (let x = 2; x < width - 2; x++) {
+      const i = y * width + x;
+      const [nw, n, ne] = [data[i - width - 1], data[i - width], data[i - width + 1]];
+      const [sw, s, se] = [data[i + width - 1], data[i + width], data[i + width + 1]];
+      const gx = ne + 2 * data[i + 1] + se - nw - 2 * data[i - 1] - sw;
+      const gy = sw + 2 * s + se - nw - 2 * n - ne;
+      const strength = Math.abs(gx) + Math.abs(gy);
+      if (strength < 0.2) continue;
+      const degrees = ((Math.atan2(gy, gx) * 180) / Math.PI + 360) % 90;
+      bins[Math.floor(degrees * PER_DEGREE) % bins.length] += strength;
+      total += strength;
+    }
+  const at = (i: number) => bins[(i + bins.length) % bins.length];
+  // Sums a window of one degree to each side, so that noise doesn't decide.
+  const around = (i: number) => {
+    let sum = 0;
+    for (let k = -PER_DEGREE; k <= PER_DEGREE; k++) sum += at(i + k);
+    return sum;
+  };
+  let peak = 0;
+  for (let i = -12 * PER_DEGREE; i <= 12 * PER_DEGREE; i++) if (around(i) > around(peak)) peak = i;
+  const sum = around(peak);
+  if (!total || sum < total * 0.12) return 0;
+  let offset = 0;
+  for (let k = -PER_DEGREE; k <= PER_DEGREE; k++) offset += k * at(peak + k);
+  const degrees = (peak + offset / sum + 0.5) / PER_DEGREE;
+  return Math.abs(degrees) < 0.5 ? 0 : degrees;
+}

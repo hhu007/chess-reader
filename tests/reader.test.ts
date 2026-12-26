@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
 import { placementToFen, type Placement } from "../src/chess";
-import { blackIsBelow, decodeModel, findBoard, readSquares, squareAt, toGray, type Frame, type Gray } from "../src/reader";
+import { blackIsBelow, decodeModel, findBoard, readSquares, squareAt, tiltOf, toGray, type Frame, type Gray } from "../src/reader";
 
 const picture = (name: string): Gray => {
   const png = PNG.sync.read(readFileSync(`tests/fixtures/${name}`));
@@ -39,6 +39,27 @@ describe("finding the board", () => {
   });
 });
 
+it("tells how crooked a picture is, and leaves straight ones alone", () => {
+  for (const name of ["sparse-endgame.png", "warm-start.png", "woodcut-diagram.png", "wooden-board.png"])
+    expect(tiltOf(picture(name)), name).toBe(0);
+  for (const degrees of [-9, -3, 1, 2, 5]) {
+    const size = 500, a = (degrees * Math.PI) / 180;
+    const light = (x: number, y: number) => {
+      const dx = x - size / 2, dy = y - size / 2;
+      const u = Math.floor((dx * Math.cos(a) + dy * Math.sin(a) + 160) / 40);
+      const v = Math.floor((dy * Math.cos(a) - dx * Math.sin(a) + 160) / 40);
+      return u < 0 || u > 7 || v < 0 || v > 7 ? 0.95 : (u + v) % 2 ? 0.3 : 0.85;
+    };
+    // Each pixel averages 8 x 8 points, for smooth edges as in a photo.
+    const data = Float32Array.from({ length: size * size }, (_, i) => {
+      let sum = 0;
+      for (let k = 0; k < 64; k++) sum += light((i % size) + (k % 8) / 8, Math.floor(i / size) + Math.floor(k / 8) / 8);
+      return sum / 64;
+    });
+    // The app itself counts less than half a degree as straight.
+        expect(Math.abs(tiltOf({ data, width: size, height: size }) - degrees), String(degrees)).toBeLessThan(0.5);
+  }
+});
 it("names squares from either side", () => {
   expect([squareAt(0, false), squareAt(63, false), squareAt(0, true), squareAt(63, true)]).toEqual(["a8", "h1", "h1", "a8"]);
   const row = (q: number, piece: string) => ({ q, piece });

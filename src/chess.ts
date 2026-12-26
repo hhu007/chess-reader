@@ -140,6 +140,21 @@ export function toPgn(game: Game): string {
   return chess.pgn();
 }
 
+/** The PGN to keep in one of the person's own files. A game without a name gets `name` and `date`. */
+export function toNamedPgn(game: Game, name: string, date: Date): string {
+  const known = (key: string) => /[^?.\-*\s]/.test(game.headers[key] ?? "");
+  if (["Event", "White", "Black"].some(known)) return toPgn(game);
+  const day = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, "0")).join(".");
+  return toPgn({ ...game, headers: { ...game.headers, Event: name, Date: day } });
+}
+
+/** The game up to `ply`, to be continued differently from there. */
+export function cutAt(game: Game, ply: number): Game {
+  if (ply >= game.moves.length) return game;
+  const { Result: _result, ...headers } = game.headers;
+  return { ...game, headers, moves: game.moves.slice(0, ply) };
+}
+
 /** One game of a PGN file, not read in full until it's opened. */
 export interface PgnEntry {
   text: string;

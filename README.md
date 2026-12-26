@@ -2,8 +2,15 @@
 
 Use it at https://hhu007.github.io/chess-reader/ (published from `main` on every push).
 
-A chess board that runs in the browser: read a position from a screenshot or diagram, move pieces, set up positions, open and save FEN/PGN,
-analyze with Stockfish or play against it. The engine is off until you turn it on. PGN files with many games can be browsed and searched.
+A chess board that runs in the browser, in three tabs that each keep their own board:
+
+1. **Diagram**: read a position from a picture or the camera and play it out.
+2. **PGN**: open a file, browse and search its games, and play through them.
+3. **Play**: start from the opening or a position you set up.
+
+On every tab you can move both sides, play against Stockfish, or turn the engine on for hints, and add the
+game to the end of myTactics, myPositional, myOpening or myEndgame. Those files are kept in the browser
+(IndexedDB, `src/myFiles.ts`), because a web page can't add to a file on the phone. The PGN tab saves copies.
 
     npm install
     npm run dev      # then open http://localhost:5173
@@ -22,7 +29,8 @@ get a slower, weaker JavaScript build.
 
 `src/reader.ts` finds the board, cuts it into 64 squares and runs a small neural network
 (`public/model`) on each one. Pictures never leave the browser. It reads flat boards seen from
-straight above, one per picture; photos of real boards won't work.
+straight above, one per picture; photos of real boards won't work. Pictures up to about 10° crooked are
+straightened first.
 
 To retrain, for example after adding piece styles in `training/boards.py`:
 

@@ -8,6 +8,7 @@ import {
   findBoard,
   readSquares,
   squareAt,
+  tiltOf,
   toGray,
   type Frame,
   type Gray,
@@ -48,8 +49,17 @@ async function loadPicture(file: Blob): Promise<{ gray: Gray; url: string }> {
   canvas.height = Math.max(1, Math.round(bitmap.height * scale));
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  return { gray: toGray(pixels.data, canvas.width, canvas.height), url: canvas.toDataURL("image/png") };
+  const grayNow = () => toGray(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+  let gray = grayNow();
+  const tilt = tiltOf(gray);
+  if (tilt) {
+    // Photos taken by hand are rarely straight, and the reader needs level rows.
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate((-tilt * Math.PI) / 180);
+    ctx.drawImage(bitmap, -canvas.width / 2, -canvas.height / 2, canvas.width, canvas.height);
+    gray = grayNow();
+  }
+  return { gray, url: canvas.toDataURL("image/png") };
 }
 
 /** Lets the browser paint "Reading…" before the heavy work starts. */
