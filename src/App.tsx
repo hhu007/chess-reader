@@ -58,6 +58,9 @@ function loadSaved(): State {
   }
 }
 
+/** Whether Black moves first, so the board is shown from Black's side. */
+const blackFirst = (game: Game) => game.startFen.split(" ")[1] === "b";
+
 /** Many older PGN files aren't UTF-8, which would garble names with accents. */
 function decodeText(bytes: ArrayBuffer): string {
   try {
@@ -71,7 +74,7 @@ export function App() {
   const [now, setState] = useState<State>(loadSaved);
   const { game, ply, file } = now;
   const [mode, setMode] = useState<Mode>("analyze");
-  const [flipped, setFlipped] = useState(false);
+  const [flipped, setFlipped] = useState(() => blackFirst(game));
   const [pieceSet, setPieceSet] = useState<PieceSet>("staunton");
   const [human, setHuman] = useState<Color>("w");
   const [level, setLevel] = useState(1);
@@ -150,7 +153,7 @@ export function App() {
     setState({ game: next, ply: 0, file: nextFile });
     setSelected(null);
     setPromotion(null);
-    if (mode === "play") setFlipped(false);
+    setFlipped(blackFirst(next));
     setHints(false);
     setMode("analyze");
   };
@@ -307,9 +310,8 @@ export function App() {
           file={picture}
           pieceSet={pieceSet}
           onCancel={() => setPicture(null)}
-          onDone={(f, blackBelow) => {
+          onDone={(f) => {
             open(newGame(f), "Position read from your picture.");
-            setFlipped(blackBelow);
             setPicture(null);
           }}
         />
@@ -329,8 +331,7 @@ export function App() {
       </Shell>
     );
 
-  const turnName = chess.turn() === "w" ? "White" : "Black";
-  const status = outcome ?? (engineToMove ? "Stockfish is thinking…" : `${turnName} to move${chess.isCheck() ? ", in check" : ""}`);
+  const status = outcome ?? (engineToMove ? "Stockfish is thinking…" : null);
 
   return (
     <Shell pieceSet={pieceSet} setPieceSet={setPieceSet}>
@@ -396,8 +397,6 @@ export function App() {
             <GameBrowser
               entries={file.entries}
               index={file.index}
-              status={status}
-              turn={outcome ? null : chess.turn()}
               onStep={(d) => browse(file.index + d, d)}
               onPick={(i) => browse(i, 0)}
             />
@@ -459,7 +458,7 @@ export function App() {
             </button>
           </div>
 
-          {!file && <p className="status" role="status">{status}</p>}
+          {status && <p className="status" role="status">{status}</p>}
           {engineError && <p className="problem">{engineError}</p>}
           {notice && (
             <p className="notice">
@@ -469,6 +468,7 @@ export function App() {
                   className="link"
                   onClick={() => {
                     setState(notice.undo!);
+                    if (notice.undo!.game.startFen !== game.startFen) setFlipped(blackFirst(notice.undo!.game));
                     setNotice(null);
                   }}
                 >

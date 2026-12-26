@@ -58,7 +58,7 @@ const paint = () => new Promise((done) => setTimeout(done, 30));
 export function PictureImport(props: {
   file: Blob;
   pieceSet: PieceSet;
-  onDone: (fen: string, flipped: boolean) => void;
+  onDone: (fen: string) => void;
   onCancel: () => void;
 }) {
   const [picture, setPicture] = useState<{ gray: Gray; url: string } | null>(null);
@@ -145,7 +145,7 @@ export function PictureImport(props: {
         unsure={unsure}
         flipped={blackBelow}
         pieceSet={props.pieceSet}
-        onDone={(fen) => props.onDone(fen, blackBelow)}
+        onDone={props.onDone}
         onCancel={props.onCancel}
       >
         <h2>Compare with your picture</h2>
