@@ -316,7 +316,7 @@ export function App() {
             <button onClick={() => setFlipped(!flipped)}>Flip board</button>
             <button onClick={() => setMode("edit")}>Edit position</button>
             <label className="button primary">
-              Read a picture
+              Load diagram
               <input
                 type="file"
                 accept="image/*"
