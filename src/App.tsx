@@ -327,6 +327,9 @@ export function App() {
                 }}
               />
             </label>
+            {mode === "analyze" && !outcome && (
+              <button onClick={() => setHints(!hints)}>{hints ? "Turn off engine" : "Turn on engine"}</button>
+            )}
           </div>
           <p className="hint tip">You can also paste or drop a screenshot or diagram here.</p>
         </section>
@@ -367,11 +370,6 @@ export function App() {
             </p>
           )}
 
-          {mode === "analyze" && !outcome && (
-            <button className="hints" aria-expanded={hints} onClick={() => setHints(!hints)}>
-              {hints ? "Hide best moves" : "Show best moves"}
-            </button>
-          )}
           {mode === "analyze" && !outcome && hints && (
             <section aria-label="Engine analysis">
               <h2>
