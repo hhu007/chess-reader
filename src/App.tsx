@@ -20,8 +20,10 @@ import { PictureImport } from "./PictureImport";
 import { createEngine, formatScore, whiteShare, type Engine, type Line } from "./engine";
 import { pieceName, pieceSets, type PieceSet } from "./pieces";
 
-const FIRST_POSITION = "r5rk/1R3p1p/4p3/2Np1p2/p1nP4/P1P3PP/3q1PK1/1Q2R3 w - - 0 1";
-const SAVE_KEY = "chess-reader";
+const SAVE_KEY = "chess-reader-2";
+/** The app used to open on this diagram, saved under the old key even if nobody touched it. */
+const OLD_KEY = "chess-reader";
+const OLD_DEFAULT = "r5rk/1R3p1p/4p3/2Np1p2/p1nP4/P1P3PP/3q1PK1/1Q2R3 w - - 0 1";
 const LEVELS = [
   { label: "Club player (1320)", elo: 1320 },
   { label: "Strong club (1700)", elo: 1700 },
@@ -35,11 +37,13 @@ type Mode = "analyze" | "play" | "edit";
 
 function loadSaved(): State {
   try {
-    const saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? "") as State;
+    const current = localStorage.getItem(SAVE_KEY);
+    const saved = JSON.parse(current ?? localStorage.getItem(OLD_KEY) ?? "") as State;
     replay(saved.game);
+    if (!current && saved.game.startFen === OLD_DEFAULT && !saved.game.moves.length) throw new Error("untouched");
     return { game: saved.game, ply: Math.min(Math.max(0, saved.ply), saved.game.moves.length) };
   } catch {
-    return { game: newGame(FIRST_POSITION), ply: 0 };
+    return { game: newGame(), ply: 0 };
   }
 }
 
@@ -113,6 +117,16 @@ export function App() {
     if (mode === "play") setFlipped(false);
     setHints(false);
     setMode("analyze");
+  };
+
+  const openFile = async (file: File) => {
+    if (file.type.startsWith("image/")) return setPicture(file);
+    try {
+      const { game, note } = parseGame(await file.text());
+      open(game, note);
+    } catch (e) {
+      setNotice({ text: e instanceof Error ? e.message : "Couldn't read this file." });
+    }
   };
 
   // One engine serves both modes: it either analyzes or picks the reply.
@@ -308,12 +322,16 @@ export function App() {
             </div>
           </div>
           <div className="controls">
-            <button onClick={() => goTo(0)} disabled={ply === 0} aria-label="First move">{"⏮\uFE0E"}</button>
-            <button onClick={() => goTo(ply - 1)} disabled={ply === 0} aria-label="Previous move">{"◀\uFE0E"}</button>
-            <button onClick={() => goTo(ply + 1)} disabled={atEnd} aria-label="Next move">{"▶\uFE0E"}</button>
-            <button onClick={() => goTo(game.moves.length)} disabled={atEnd} aria-label="Last move">{"⏭\uFE0E"}</button>
+            <button className="step" onClick={() => goTo(0)} disabled={ply === 0} aria-label="First move">{"⏮\uFE0E"}</button>
+            <button className="step" onClick={() => goTo(ply - 1)} disabled={ply === 0} aria-label="Previous move">{"◀\uFE0E"}</button>
+            <button className="step" onClick={() => goTo(ply + 1)} disabled={atEnd} aria-label="Next move">{"▶\uFE0E"}</button>
+            <button className="step" onClick={() => goTo(game.moves.length)} disabled={atEnd} aria-label="Last move">{"⏭\uFE0E"}</button>
             <button onClick={() => setFlipped(!flipped)}>Flip board</button>
-            <button onClick={() => setMode("edit")}>Edit position</button>
+            {mode === "analyze" && !outcome && (
+              <button className={hints ? "primary" : ""} onClick={() => setHints(!hints)}>{hints ? "Engine On" : "Engine Off"}</button>
+            )}
+          </div>
+          <div className="controls">
             <label className="button primary">
               Load diagram
               <input
@@ -326,9 +344,19 @@ export function App() {
                 }}
               />
             </label>
-            {mode === "analyze" && !outcome && (
-              <button className={hints ? "primary" : ""} onClick={() => setHints(!hints)}>{hints ? "Engine On" : "Engine Off"}</button>
-            )}
+            <label className="button">
+              Load PGN
+              {/* No "accept": iPhones may gray out file types they don't know, like .pgn. */}
+              <input
+                type="file"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void openFile(file);
+                }}
+              />
+            </label>
+            <button onClick={() => setMode("edit")}>Edit position</button>
           </div>
           <p className="hint tip">You can also paste or drop a screenshot or diagram here.</p>
         </section>
@@ -530,18 +558,6 @@ function Files(props: { game: Game; fen: string; open: (g: Game, note?: string) 
       />
       <div className="row">
         <button onClick={() => load(text)} disabled={!text.trim()}>Open text</button>
-        <label className="button">
-          Open file
-          <input
-            type="file"
-            accept=".pgn,.fen,.txt"
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file) load(await file.text());
-            }}
-          />
-        </label>
         <button onClick={props.startNew}>New game</button>
       </div>
       <div className="row">

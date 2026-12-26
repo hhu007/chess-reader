@@ -37,6 +37,8 @@ a { color: var(--accent); }
 .eval div { background: #f3e6c8; transition: height .3s; }
 .controls, .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .controls { margin-top: 12px; }
+.controls + .controls { margin-top: 8px; }
+.step { flex: 0 1 46px; padding-inline: 4px; }
 .row + .row { margin-top: 8px; }
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 10px; min-width: 0; }
@@ -98,5 +100,5 @@ fieldset label { display: flex; gap: 6px; align-items: center; min-height: 30px;
 @media (prefers-reduced-motion: reduce) { .eval div { transition: none; } }
 /* iPhones zoom the page when a focused field has text smaller than 16px. */
 @media (pointer: coarse) { .tip { display: none; } textarea { font-size: 16px; } }
-/* Keeps Edit position, Load diagram and Engine On together on small phones. */
-@media (max-width: 400px) { .controls { gap: 6px; } .controls > * { padding-inline: 5px; min-width: 42px; } }
+/* Keeps each row of buttons on one line on phones. */
+@media (max-width: 430px) { .controls { gap: 6px; flex-wrap: nowrap; } .controls > * { padding-inline: 6px; white-space: nowrap; } }
