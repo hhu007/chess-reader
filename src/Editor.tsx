@@ -25,6 +25,7 @@ export function Editor(props: {
   unsure?: string[];
   flipped: boolean;
   pieceSet: PieceSet;
+  onTurn?: (turn: Color) => void;
   onDone: (fen: string) => void;
   onCancel: () => void;
   children?: ReactNode;
@@ -41,6 +42,10 @@ export function Editor(props: {
   const allowed = possibleCastling(placement);
   const pieces = pieceSets[props.pieceSet];
 
+  const chooseTurn = (c: Color) => {
+    setTurn(c);
+    props.onTurn?.(c);
+  };
   const checked = (...squares: string[]) => setUnsure((old) => old.filter((s) => !squares.includes(s)));
   const squareStyles: Record<string, CSSProperties> = {};
   for (const s of unsure) squareStyles[s] = { boxShadow: "inset 0 0 0 4px #1f6f8f" };
@@ -52,6 +57,50 @@ export function Editor(props: {
       return piece ? { ...rest, [square]: piece } : rest;
     });
   };
+
+  const finish = (
+    <>
+      {unsure.length > 0 && (
+        <p className="notice">
+          Please check the {unsure.length === 1 ? "square" : `${unsure.length} squares`} marked in blue:{" "}
+          {unsure.join(", ")}. Click a square to clear its mark.
+        </p>
+      )}
+      <fieldset>
+        <legend>Whose turn is it?</legend>
+        {(["w", "b"] as const).map((c) => (
+          <label key={c}>
+            <input type="radio" name="turn" checked={turn === c} onChange={() => chooseTurn(c)} />
+            {c === "w" ? "White" : "Black"}
+          </label>
+        ))}
+      </fieldset>
+
+      {allowed && (
+        <fieldset>
+          <legend>Who can still castle?</legend>
+          {RIGHTS.filter(([c]) => allowed.includes(c)).map(([c, label]) => (
+            <label key={c}>
+              <input
+                type="checkbox"
+                checked={castling.includes(c)}
+                onChange={(e) =>
+                  setCastling((old) => (e.target.checked ? old.replace("-", "") + c : old.replace(c, "")))
+                }
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+      )}
+
+      <p className="problem" role="status">{problem}</p>
+      <div className="row">
+        <button className="primary" disabled={!!problem} onClick={() => props.onDone(fen)}>Use this position</button>
+        <button onClick={props.onCancel}>Cancel</button>
+      </div>
+    </>
+  );
 
   return (
     <main className="layout">
@@ -87,13 +136,9 @@ export function Editor(props: {
       </section>
 
       <aside className="panel">
+        {/* After reading a picture, what's needed to go on comes first: on a phone the rest is below the screen. */}
+        {props.children && finish}
         {props.children}
-        {unsure.length > 0 && (
-          <p className="notice">
-            Please check the {unsure.length === 1 ? "square" : `${unsure.length} squares`} marked in blue:{" "}
-            {unsure.join(", ")}. Click a square to clear its mark.
-          </p>
-        )}
         <h2>{props.children ? "Fix any mistakes" : "Set up the position"}</h2>
         <p className="hint">Pick a piece, then click squares to place it. Drag a piece off the board to remove it.</p>
         <div className="palette" role="group" aria-label="Pieces">
@@ -122,47 +167,14 @@ export function Editor(props: {
           <button
             onClick={() => {
               setPlacement(fenToPlacement(DEFAULT_POSITION));
-              setTurn("w");
+              chooseTurn("w");
               setCastling("KQkq");
             }}
           >
             Starting position
           </button>
         </div>
-
-        <fieldset>
-          <legend>Whose turn is it?</legend>
-          {(["w", "b"] as const).map((c) => (
-            <label key={c}>
-              <input type="radio" name="turn" checked={turn === c} onChange={() => setTurn(c)} />
-              {c === "w" ? "White" : "Black"}
-            </label>
-          ))}
-        </fieldset>
-
-        {allowed && (
-          <fieldset>
-            <legend>Who can still castle?</legend>
-            {RIGHTS.filter(([c]) => allowed.includes(c)).map(([c, label]) => (
-              <label key={c}>
-                <input
-                  type="checkbox"
-                  checked={castling.includes(c)}
-                  onChange={(e) =>
-                    setCastling((old) => (e.target.checked ? old.replace("-", "") + c : old.replace(c, "")))
-                  }
-                />
-                {label}
-              </label>
-            ))}
-          </fieldset>
-        )}
-
-        <p className="problem" role="status">{problem}</p>
-        <div className="row">
-          <button className="primary" disabled={!!problem} onClick={() => props.onDone(fen)}>Use this position</button>
-          <button onClick={props.onCancel}>Cancel</button>
-        </div>
+        {!props.children && finish}
       </aside>
     </main>
   );
