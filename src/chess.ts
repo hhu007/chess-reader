@@ -140,12 +140,17 @@ export function toPgn(game: Game): string {
   return chess.pgn();
 }
 
+const dayText = (date: Date, separator: string) =>
+  [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, "0")).join(separator);
+
+/** "Tactics-2026-12-28.pgn": the date keeps a new copy from replacing an older one. */
+export const datedFileName = (name: string, date: Date) => `${name}-${dayText(date, "-")}.pgn`;
+
 /** The PGN to keep in one of the person's own files. A game without a name gets `name` and `date`. */
 export function toNamedPgn(game: Game, name: string, date: Date): string {
   const known = (key: string) => /[^?.\-*\s]/.test(game.headers[key] ?? "");
   if (["Event", "White", "Black"].some(known)) return toPgn(game);
-  const day = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, "0")).join(".");
-  return toPgn({ ...game, headers: { ...game.headers, Event: name, Date: day } });
+  return toPgn({ ...game, headers: { ...game.headers, Event: name, Date: dayText(date, ".") } });
 }
 
 /** The game up to `ply`, to be continued differently from there. */

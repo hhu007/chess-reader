@@ -4,6 +4,7 @@ import { Board } from "./Board";
 import {
   DEFAULT_POSITION,
   cutAt,
+  datedFileName,
   fenToPlacement,
   isPromotion,
   legalTargets,
@@ -698,7 +699,7 @@ export function App() {
                       key={name}
                       disabled={!myGames[name].length}
                       aria-label={`Save ${shownName(name)} to a local file`}
-                      onClick={() => void giveFile(`${shownName(name)}.pgn`, myGames[name].join("\n\n"))}
+                      onClick={() => void giveFile(datedFileName(shownName(name), new Date()), myGames[name].join("\n\n"))}
                     >
                       {shownName(name)}
                     </button>
@@ -809,7 +810,7 @@ function Files(props: { game: Game; fen: string; openText: (text: string) => voi
       <div className="row">
         <button onClick={() => copy(props.fen, "FEN")}>Copy FEN</button>
         <button onClick={() => copy(toPgn(props.game), "PGN")}>Copy PGN</button>
-        <button onClick={() => void giveFile("game.pgn", toPgn(props.game))}>Save PGN</button>
+        <button onClick={() => void giveFile(datedFileName("game", new Date()), toPgn(props.game))}>Save PGN</button>
       </div>
       <p className={message?.error ? "problem" : "hint"} role="status">{message?.text}</p>
     </section>

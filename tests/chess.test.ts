@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_POSITION, cutAt, toNamedPgn, fenToPlacement, findGames, isPromotion, newGame, numberMoves, outcomeText, parseGame,
+  DEFAULT_POSITION, cutAt, datedFileName, toNamedPgn, fenToPlacement, findGames, isPromotion, newGame, numberMoves, outcomeText, parseGame,
   placementToFen, playMove, positionProblem, pvToSan, replay, splitPgn, toPgn,
 } from "../src/chess";
 
@@ -113,6 +113,9 @@ describe("FEN and PGN", () => {
     expect(first).toContain('[Date "2026.12.05"]');
     expect(parseGame(entries[0].text).game).toMatchObject({ startFen: position, moves: ["Rd8#"] });
     expect(parseGame(entries[1].text).game.moves).toEqual(["e4", "e5"]);
+  });
+  it("dates the files it saves", () => {
+    expect(datedFileName("Tactics", new Date(2026, 0, 5))).toBe("Tactics-2026-01-05.pgn");
   });
   it("cuts a game short to play on from there", () => {
     const { game } = parseGame('[White "Ann"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 1-0');
