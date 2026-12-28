@@ -477,7 +477,7 @@ export function App() {
                     openEntry(splitPgn(myGames[name].join("\n\n")), 0, 1, `${shownName(name)} opened.`);
                   }}
                 >
-                  <option value="" disabled>Current collection</option>
+                  <option value="" disabled>Pick collection</option>
                   {MY_FILES.map((name) => (
                     <option key={name} value={name} disabled={!myGames[name].length}>{shownName(name)} ({myGames[name].length})</option>
                   ))}
