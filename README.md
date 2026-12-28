@@ -9,7 +9,7 @@ A chess board that runs in the browser, in three tabs that each keep their own b
 3. **Play**: start from the opening or a position you set up.
 
 On every tab you can move both sides, play against Stockfish, or turn the engine on for hints, and add the
-game to the end of myTactics, myPositional, myOpening or myEndgame. Those files are kept in the browser
+game to the end of a collection: Tactics, Positional, Opening or Endgame. The collections are kept in the browser
 (IndexedDB, `src/myFiles.ts`), because a web page can't add to a file on the phone. The PGN tab saves copies.
 
 On an iPhone, Share > Add to Home Screen installs it as an app. The installed app keeps its own files, apart

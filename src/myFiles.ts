@@ -1,9 +1,11 @@
 /**
- * The person's own PGN files. A web page can't add to a file in the phone's Files app, so the games
+ * The person's own collections. A web page can't add to a file in the phone's Files app, so the games
  * are kept in the browser, one record each: saving only ever adds a record.
  */
 export const MY_FILES = ["myTactics", "myPositional", "myOpening", "myEndgame"] as const;
 export type MyFile = (typeof MY_FILES)[number];
+/** The name people see. The stored names keep their "my", so that games saved under them stay. */
+export const shownName = (file: MyFile) => file.slice(2);
 export type MyGames = Record<MyFile, string[]>;
 
 export const noGames = (): MyGames => ({ myTactics: [], myPositional: [], myOpening: [], myEndgame: [] });
@@ -53,7 +55,7 @@ async function inStore<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore
 export async function readMyGames(): Promise<MyGames> {
   const all = await inStore("readonly", (store) => done<{ file: MyFile; text: string }[]>(store.getAll()));
   const games = noGames();
-  for (const { file, text } of all) games[file]?.push(text);
+  for (const { file, text } of all) games[file]?.push(text.replace(`[Event "${file} `, `[Event "${shownName(file)} `));
   return games;
 }
 

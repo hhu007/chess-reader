@@ -52,6 +52,7 @@ a { color: var(--accent); }
 .tabs.main-tabs button { font-size: 1rem; min-height: 40px; }
 .main-tabs [aria-current] { background: var(--ink); border-color: var(--ink); color: var(--bg); font-weight: 600; }
 .tools { margin: 8px 0 10px; }
+.collection { margin-left: auto; }
 .button.touch { display: none; }
 .save { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .save button { font-size: .8rem; padding: 4px 2px; white-space: nowrap; }

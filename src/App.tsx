@@ -23,7 +23,7 @@ import {
 import { Editor } from "./Editor";
 import { GameBrowser } from "./GameBrowser";
 import { PictureImport } from "./PictureImport";
-import { MY_FILES, addToMyFile, giveFile, noGames, readMyGames, takeBackSaved, type MyFile, type MyGames } from "./myFiles";
+import { MY_FILES, addToMyFile, giveFile, noGames, readMyGames, shownName, takeBackSaved, type MyFile, type MyGames } from "./myFiles";
 import { createEngine, formatScore, whiteShare, type Engine, type Line } from "./engine";
 import { pieceName, pieceSets, type PieceSet } from "./pieces";
 
@@ -181,12 +181,12 @@ export function App() {
     setSavedIn((old) => [...old.slice(-30), { game, file: name }]);
     const forget = () => setSavedIn((old) => old.filter((s) => s.game !== game || s.file !== name));
     try {
-      const { id, number } = await addToMyFile(name, (n) => toNamedPgn(game, `${name} ${n}`, new Date()));
-      setNotice({ text: `Saved in ${name} as game ${number}.`, undoSave: { id, game, file: name } });
+      const { id, number } = await addToMyFile(name, (n) => toNamedPgn(game, `${shownName(name)} ${n}`, new Date()));
+      setNotice({ text: `Saved in ${shownName(name)} as game ${number}.`, undoSave: { id, game, file: name } });
       setMyGames(await readMyGames());
     } catch {
       forget();
-      setNotice({ text: `Couldn't save in ${name}. The browser may be blocking storage, as in private browsing.` });
+      setNotice({ text: `Couldn't save in ${shownName(name)}. The browser may be blocking storage, as in private browsing.` });
     }
   };
 
@@ -204,7 +204,7 @@ export function App() {
         setSavedIn((old) => old.filter((s) => s.game !== undoSave.game || s.file !== undoSave.file));
         setMyGames(await readMyGames());
       } catch {
-        setNotice({ text: `Couldn't take the game out of ${undoSave.file}.` });
+        setNotice({ text: `Couldn't take the game out of ${shownName(undoSave.file)}.` });
       }
     }
   };
@@ -469,16 +469,17 @@ export function App() {
                   />
                 </label>
                 <select
-                  aria-label="Open one of my files"
+                  className="collection"
+                  aria-label="Open a collection"
                   value=""
                   onChange={(e) => {
                     const name = e.target.value as MyFile;
-                    openEntry(splitPgn(myGames[name].join("\n\n")), 0, 1, `${name} opened.`);
+                    openEntry(splitPgn(myGames[name].join("\n\n")), 0, 1, `${shownName(name)} opened.`);
                   }}
                 >
-                  <option value="" disabled>My files</option>
+                  <option value="" disabled>Current collection</option>
                   {MY_FILES.map((name) => (
-                    <option key={name} value={name} disabled={!myGames[name].length}>{name} ({myGames[name].length})</option>
+                    <option key={name} value={name} disabled={!myGames[name].length}>{shownName(name)} ({myGames[name].length})</option>
                   ))}
                 </select>
               </>
@@ -578,13 +579,13 @@ export function App() {
         <aside className="panel">
           {status && <p className="status" role="status">{status}</p>}
           <section aria-label="Save this game">
-            <h2>Add to my files</h2>
+            <h2>Add to my collection</h2>
             <div className="save">
               {MY_FILES.map((name) => {
                 const there = savedIn.some((s) => s.game === game && s.file === name);
                 return (
                   <button key={name} disabled={there || untouched} onClick={() => void saveTo(name)}>
-                    {there ? "✓ " : ""}{name}
+                    {there ? "✓ " : ""}{shownName(name)}
                   </button>
                 );
               })}
@@ -689,17 +690,17 @@ export function App() {
 
           {tab === "pgn" && (
             <>
-              <section aria-label="Copies of my files">
-                <h2>Save a copy of my files</h2>
+              <section aria-label="Copies of the collections">
+                <h2>Add current collection to local file</h2>
                 <div className="save">
                   {MY_FILES.map((name) => (
                     <button
                       key={name}
                       disabled={!myGames[name].length}
-                      aria-label={`Save a copy of ${name}`}
-                      onClick={() => void giveFile(`${name}.pgn`, myGames[name].join("\n\n"))}
+                      aria-label={`Save ${shownName(name)} to a local file`}
+                      onClick={() => void giveFile(`${shownName(name)}.pgn`, myGames[name].join("\n\n"))}
                     >
-                      {name}
+                      {shownName(name)}
                     </button>
                   ))}
                 </div>
